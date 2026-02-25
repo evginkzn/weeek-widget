@@ -1,0 +1,18 @@
+export interface Task {
+  id: number;
+  title: string;
+  isCompleted: boolean;
+  priority: number | null;
+}
+
+export interface Config {
+  api_token: string;
+  refresh_interval_sec: number;
+  opacity: number;
+  width: number;
+  pos_x: number | null;
+  pos_y: number | null;
+  theme: "dark" | "light";
+  show_completed: boolean;
+  font_size: number;
+}
