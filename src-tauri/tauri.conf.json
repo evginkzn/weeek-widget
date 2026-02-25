@@ -12,15 +12,19 @@
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "Weeek Tasks",
-        "width": 800,
+        "width": 380,
         "height": 600,
-        "resizable": true,
-        "fullscreen": false
+        "decorations": false,
+        "alwaysOnTop": true,
+        "transparent": true,
+        "resizable": false,
+        "skipTaskbar": true
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; connect-src 'self' https://api.weeek.net; style-src 'self' 'unsafe-inline'"
     }
   },
   "bundle": {
