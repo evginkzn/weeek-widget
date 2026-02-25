@@ -17,6 +17,8 @@
   let showTokenDialog = $state(false);
   let tokenInput = $state("");
   let refreshInterval: ReturnType<typeof setInterval> | null = null;
+  let unlistenMove: (() => void) | null = null;
+  let contextMenu = $state({ show: false, x: 0, y: 0 });
 
   let completed = $derived(tasks.filter((t) => t.isCompleted).length);
 
@@ -30,6 +32,14 @@
       await win.setPosition(new LogicalPosition(cfg.pos_x, cfg.pos_y));
     }
 
+    unlistenMove = await win.onMoved(async ({ payload }) => {
+      if (config) {
+        config.pos_x = payload.x;
+        config.pos_y = payload.y;
+        await saveConfig(config);
+      }
+    });
+
     if (!cfg.api_token) {
       showTokenDialog = true;
       loading = false;
@@ -41,6 +51,7 @@
 
   onDestroy(() => {
     if (refreshInterval) clearInterval(refreshInterval);
+    if (unlistenMove) unlistenMove();
   });
 
   function startAutoRefresh() {
@@ -89,6 +100,34 @@
     await refreshTasks();
     startAutoRefresh();
   }
+
+  function onContextMenu(e: MouseEvent) {
+    e.preventDefault();
+    contextMenu = { show: true, x: e.clientX, y: e.clientY };
+  }
+
+  function closeMenu() {
+    contextMenu.show = false;
+  }
+
+  async function toggleShowCompleted() {
+    if (!config) return;
+    config.show_completed = !config.show_completed;
+    await saveConfig(config);
+    closeMenu();
+    await refreshTasks();
+  }
+
+  function changeToken() {
+    showTokenDialog = true;
+    tokenInput = "";
+    closeMenu();
+  }
+
+  async function quit() {
+    if (config) await saveConfig(config);
+    await getCurrentWindow().close();
+  }
 </script>
 
 {#if showTokenDialog}
@@ -104,21 +143,77 @@
     <button onclick={submitToken}>Connect</button>
   </div>
 {:else if config}
-  <TitleBar
-    themeName={config.theme}
-    onRefresh={refreshTasks}
-    onToggleTheme={toggleTheme}
-  />
-  <ProgressBar {completed} total={tasks.length} />
-  <TaskList
-    {tasks}
-    showCompleted={config.show_completed}
-    {loading}
-    onToggle={handleToggle}
-  />
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="widget" oncontextmenu={onContextMenu} onclick={closeMenu}>
+    <TitleBar
+      themeName={config.theme}
+      onRefresh={refreshTasks}
+      onToggleTheme={toggleTheme}
+    />
+    <ProgressBar {completed} total={tasks.length} />
+    <TaskList
+      {tasks}
+      showCompleted={config.show_completed}
+      {loading}
+      onToggle={handleToggle}
+    />
+
+    {#if contextMenu.show}
+      <div class="context-menu" style="left: {contextMenu.x}px; top: {contextMenu.y}px;">
+        <button onclick={refreshTasks}>🔄 Refresh</button>
+        <button onclick={changeToken}>🔑 Change token</button>
+        <hr />
+        <button onclick={toggleShowCompleted}>
+          {config.show_completed ? "👁️ Hide completed" : "👁️ Show completed"}
+        </button>
+        <hr />
+        <button onclick={quit}>❌ Quit</button>
+      </div>
+    {/if}
+  </div>
 {/if}
 
 <style>
+  .widget {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    position: relative;
+  }
+
+  .context-menu {
+    position: fixed;
+    background: var(--bg-header);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 4px 0;
+    min-width: 160px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    z-index: 100;
+  }
+
+  .context-menu button {
+    display: block;
+    width: 100%;
+    padding: 6px 12px;
+    background: none;
+    border: none;
+    color: var(--fg);
+    font-size: 11px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .context-menu button:hover {
+    background: var(--bg-task-hover);
+  }
+
+  .context-menu hr {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 4px 0;
+  }
+
   .token-dialog {
     display: flex;
     flex-direction: column;
