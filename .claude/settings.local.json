@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node --version 2>/dev/null && npm --version 2>/dev/null && rustc --version 2>/dev/null && cargo --version 2>/dev/null)",
+      "Bash(cd /c/Users/sokol/Desktop/weeek-widget && npm install 2>&1)",
+      "Bash(cd /c/Users/sokol/Desktop/weeek-widget && npx tauri --version 2>&1)",
+      "Bash(cd /c/Users/sokol/Desktop/weeek-widget && npx tauri init --app-name \"weeek-widget\" --window-title \"Weeek Tasks\" --frontend-dist \"../dist\" --dev-url \"http://localhost:5173\" --before-dev-command \"npm run dev\" --before-build-command \"npm run build\" --ci 2>&1)",
+      "Bash(cd /c/Users/sokol/Desktop/weeek-widget && npm run build 2>&1)",
+      "Bash(rustc --version 2>&1 && cargo --version 2>&1)",
+      "Bash(cd /c/Users/sokol/Desktop/weeek-widget/src-tauri && cargo check 2>&1)",
+      "Bash(cd /c/Users/sokol/Desktop/weeek-widget && git init 2>&1)",
+      "Bash(cd /c/Users/sokol/Desktop/weeek-widget && git add .claude .gitignore CLAUDE.md README.md docs index.html package-lock.json package.json run_widget.bat setup_autostart.bat src-tauri src svelte.config.js tsconfig.json vite.config.ts weeek_widget.py 2>&1)"
+    ]
+  }
+}
