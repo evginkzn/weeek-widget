@@ -4,37 +4,56 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-A Windows desktop widget (Python/tkinter) that displays today's tasks from [Weeek.net](https://weeek.net). Single-file application (`weeek_widget.py`, ~727 lines) — always-on-top, visible across all virtual desktops.
+A Windows desktop widget that displays today's tasks from [Weeek.net](https://weeek.net). Built with **Tauri v2 + Svelte 5 + TypeScript**. Frameless always-on-top window, visible across all virtual desktops.
 
-## Running
+Legacy Python/tkinter version preserved in `weeek_widget.py` (not actively developed).
+
+## Commands
 
 ```bash
-pip install requests
-python weeek_widget.py
+npm run dev          # Vite dev server (frontend only, port 5173)
+npm run build        # Vite production build to dist/
+npm run tauri dev    # Full Tauri dev mode with hot reload
+npm run tauri build  # Production build → src-tauri/target/release/bundle/ (.exe/.msi)
 ```
-
-There is no build step, test suite, or linter configured. The app is a standalone script.
 
 ## Architecture
 
-The entire application lives in `weeek_widget.py` with two main classes:
+```
+src/                        # Svelte frontend
+├── App.svelte              # Root: config loading, token dialog, auto-refresh, context menu
+├── app.css                 # Global CSS resets, scrollbar styles
+├── main.ts                 # Svelte mount entry point
+├── lib/
+│   ├── types.ts            # Task, Config interfaces
+│   ├── api.ts              # createApi(token) → getTodayTasks, completeTask, uncompleteTask, testConnection
+│   ├── config.ts           # loadConfig/saveConfig via Tauri fs plugin (~/.weeek_widget/config.json)
+│   └── theme.ts            # Catppuccin dark/light themes as CSS custom properties, applyTheme()
+└── components/
+    ├── TitleBar.svelte     # Custom title bar with drag (Tauri startDragging), refresh, theme toggle, close
+    ├── ProgressBar.svelte  # Date display + animated progress bar
+    ├── TaskItem.svelte     # Single task row with SVG checkbox, priority icons, hover effects
+    └── TaskList.svelte     # Sorted task list (active first), loading/empty states
 
-- **WeeekAPI** — HTTP client for Weeek REST API (`https://api.weeek.net/public/v1`). Bearer token auth, 10s timeout. Methods: `get_today_tasks()`, `complete_task()`, `uncomplete_task()`, `test_connection()`.
-- **WeeekWidget** — tkinter GUI. Handles UI rendering, event handling, config persistence, and task management. Uses background threads for API calls to keep UI responsive, with `root.after(0, callback)` for thread-safe UI updates.
+src-tauri/                  # Rust backend (Tauri v2)
+├── src/lib.rs              # Tauri builder with fs plugin
+├── tauri.conf.json         # Window config: frameless, alwaysOnTop, transparent, skipTaskbar
+└── capabilities/default.json  # Permissions: window, fs scope for ~/.weeek_widget/
+```
 
-Helper functions:
-- `load_config()` / `save_config()` — JSON config persistence in `~/.weeek_widget/config.json`
-- `pin_to_all_desktops()` — Windows API via `ctypes` to set `WS_EX_TOOLWINDOW | WS_EX_TOPMOST` flags
+## Key Patterns
 
-## Key Conventions
+- **Svelte 5 runes**: `$props()`, `$state()`, `$derived()`, `$derived.by()`
+- **Theming**: CSS custom properties (15 tokens per theme), applied via `applyTheme()` on `document.documentElement`
+- **API**: `fetch` with `AbortSignal.timeout(10000)`, errors return safe defaults (`[]` / `false`)
+- **Config**: JSON in `~/.weeek_widget/config.json`, read/write via `@tauri-apps/plugin-fs`
+- **Window management**: `@tauri-apps/api/window` for dragging, resize, position; `@tauri-apps/api/dpi` for LogicalSize/LogicalPosition
+- **Auto-refresh**: `setInterval` with configurable interval (default 300s)
 
-- Code comments and UI strings are in **Russian**
-- Sections delimited by decorative comment headers (`# ─── Конфигурация ───`)
-- Two color themes (dark/light) using Catppuccin-like palette, each with 14 color tokens
-- Canvas-based scrolling for the task list; custom checkbox rendering via Canvas
-- Config auto-saved on every user interaction (drag, theme toggle, etc.)
-- Logging to `~/.weeek_widget/widget.log`
+## Weeek API
 
-## Windows-Specific
+Base: `https://api.weeek.net/public/v1`, Bearer token auth.
 
-The widget uses `ctypes.windll.user32` for window style manipulation. The `pin_to_all_desktops()` function is called 100ms after window creation. This is Windows-only; other platforms get a warning log.
+- `GET /tm/tasks?day=DD.MM.YYYY` — tasks for a given day
+- `POST /tm/tasks/{id}/complete` — mark complete
+- `POST /tm/tasks/{id}/uncomplete` — unmark
