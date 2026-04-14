@@ -26,6 +26,7 @@ import json
 import os
 import sys
 import threading
+import math
 from datetime import datetime, date
 from pathlib import Path
 import ctypes
@@ -36,6 +37,7 @@ import logging
 CONFIG_DIR = Path.home() / ".weeek_widget"
 CONFIG_FILE = CONFIG_DIR / "config.json"
 LOG_FILE = CONFIG_DIR / "widget.log"
+WINDOWS_HIDDEN_COORDINATE = -32000
 
 DEFAULT_CONFIG = {
     "api_token": "",
@@ -48,6 +50,47 @@ DEFAULT_CONFIG = {
     "show_completed": True,
     "font_size": 11,
 }
+
+
+def _to_finite_number(value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def normalize_config(config: dict) -> dict:
+    merged = {**DEFAULT_CONFIG, **config}
+
+    opacity = _to_finite_number(merged.get("opacity"))
+    if opacity is None:
+        opacity = DEFAULT_CONFIG["opacity"]
+    elif 1 < opacity <= 100:
+        opacity = opacity / 100.0
+    merged["opacity"] = max(0.2, min(opacity, 1.0))
+
+    for key in ("pos_x", "pos_y"):
+        value = _to_finite_number(merged.get(key))
+        if value is None or value <= WINDOWS_HIDDEN_COORDINATE or abs(value) > 100000:
+            merged[key] = None
+        else:
+            merged[key] = int(round(value))
+
+    width = _to_finite_number(merged.get("width"))
+    merged["width"] = int(round(max(280, min(width if width is not None else DEFAULT_CONFIG["width"], 1200))))
+
+    refresh_interval = _to_finite_number(merged.get("refresh_interval_sec"))
+    merged["refresh_interval_sec"] = int(round(max(30, min(refresh_interval if refresh_interval is not None else DEFAULT_CONFIG["refresh_interval_sec"], 86400))))
+
+    font_size = _to_finite_number(merged.get("font_size"))
+    merged["font_size"] = int(round(max(9, min(font_size if font_size is not None else DEFAULT_CONFIG["font_size"], 24))))
+
+    merged["theme"] = "light" if merged.get("theme") == "light" else "dark"
+    merged["show_completed"] = bool(merged.get("show_completed", DEFAULT_CONFIG["show_completed"]))
+    merged["api_token"] = merged.get("api_token") if isinstance(merged.get("api_token"), str) else DEFAULT_CONFIG["api_token"]
+
+    return merged
 
 # ─── Темы ─────────────────────────────────────────────────────────
 THEMES = {
@@ -164,18 +207,16 @@ def load_config() -> dict:
     if CONFIG_FILE.exists():
         try:
             with open(CONFIG_FILE, "r", encoding="utf-8") as f:
-                saved = json.load(f)
-                config = {**DEFAULT_CONFIG, **saved}
-                return config
+                return normalize_config(json.load(f))
         except Exception:
             pass
-    return dict(DEFAULT_CONFIG)
+    return normalize_config(DEFAULT_CONFIG)
 
 
 def save_config(config: dict):
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     with open(CONFIG_FILE, "w", encoding="utf-8") as f:
-        json.dump(config, f, indent=2, ensure_ascii=False)
+        json.dump(normalize_config(config), f, indent=2, ensure_ascii=False)
 
 
 # ─── Windows API для всех виртуальных рабочих столов ──────────────
