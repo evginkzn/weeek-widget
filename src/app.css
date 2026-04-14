@@ -7,7 +7,7 @@
 
 html, body {
   font-family: "Segoe UI", sans-serif;
-  background: var(--bg);
+  background: transparent;
   color: var(--fg);
   overflow: hidden;
   user-select: none;

@@ -4,20 +4,18 @@
 
   interface Props {
     task: Task;
+    pending: boolean;
     onToggle: (taskId: number, isCompleted: boolean) => void;
   }
 
-  let { task, onToggle }: Props = $props();
+  let { task, pending, onToggle }: Props = $props();
 
   const priorityIcons: Record<number, string> = {
     0: "🟢", 1: "🟡", 2: "🔴", 3: "⏸️",
   };
 
-  let toggling = $state(false);
-
   async function handleToggle() {
-    if (toggling) return;
-    toggling = true;
+    if (pending) return;
     onToggle(task.id, task.isCompleted);
   }
 </script>
@@ -25,8 +23,9 @@
 <div
   class="task-row"
   class:done={task.isCompleted}
+  class:pending
 >
-  <button class="checkbox" class:checked={task.isCompleted} onclick={handleToggle}>
+  <button class="checkbox" class:checked={task.isCompleted} onclick={handleToggle} disabled={pending}>
     {#if task.isCompleted}
       <svg viewBox="0 0 20 20" width="20" height="20">
         <circle cx="10" cy="10" r="8" fill="var(--checkbox-done)" />
@@ -61,6 +60,10 @@
     gap: 10px;
   }
 
+  .task-row.pending {
+    opacity: 0.72;
+  }
+
   .task-row:hover {
     background: var(--bg-task-hover);
   }
@@ -81,6 +84,10 @@
 
   .checkbox:hover {
     transform: scale(1.15);
+  }
+
+  .checkbox:disabled {
+    cursor: wait;
   }
 
   .title {

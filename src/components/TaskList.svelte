@@ -1,31 +1,33 @@
 <script lang="ts">
   import type { Task } from "../lib/types";
   import TaskItem from "./TaskItem.svelte";
+  import { flip } from "svelte/animate";
+  import { fade } from "svelte/transition";
 
   interface Props {
     tasks: Task[];
-    showCompleted: boolean;
-    loading: boolean;
+    initialLoading: boolean;
+    pendingTaskIds: Set<number>;
     onToggle: (taskId: number, isCompleted: boolean) => void;
   }
 
-  let { tasks, showCompleted, loading, onToggle }: Props = $props();
-
-  let sortedTasks = $derived.by(() => {
-    const active = tasks.filter((t) => !t.isCompleted);
-    const done = tasks.filter((t) => t.isCompleted);
-    return showCompleted ? [...active, ...done] : active;
-  });
+  let { tasks, initialLoading, pendingTaskIds, onToggle }: Props = $props();
 </script>
 
 <div class="task-list">
-  {#if loading}
-    <div class="empty">⏳ Loading...</div>
-  {:else if sortedTasks.length === 0}
-    <div class="empty">🎉 No tasks for today!</div>
+  {#if initialLoading}
+    <div class="empty" in:fade={{ duration: 120 }} out:fade={{ duration: 120 }}>⏳ Loading...</div>
+  {:else if tasks.length === 0}
+    <div class="empty" in:fade={{ duration: 120 }} out:fade={{ duration: 120 }}>🎉 No tasks for today!</div>
   {:else}
-    {#each sortedTasks as task (task.id)}
-      <TaskItem {task} {onToggle} />
+    {#each tasks as task (task.id)}
+      <div animate:flip={{ duration: 180 }} in:fade={{ duration: 140 }} out:fade={{ duration: 140 }}>
+        <TaskItem
+          {task}
+          pending={pendingTaskIds.has(task.id)}
+          {onToggle}
+        />
+      </div>
     {/each}
   {/if}
 </div>

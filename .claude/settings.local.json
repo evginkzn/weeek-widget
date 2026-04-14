@@ -9,7 +9,15 @@
       "Bash(rustc --version 2>&1 && cargo --version 2>&1)",
       "Bash(cd /c/Users/sokol/Desktop/weeek-widget/src-tauri && cargo check 2>&1)",
       "Bash(cd /c/Users/sokol/Desktop/weeek-widget && git init 2>&1)",
-      "Bash(cd /c/Users/sokol/Desktop/weeek-widget && git add .claude .gitignore CLAUDE.md README.md docs index.html package-lock.json package.json run_widget.bat setup_autostart.bat src-tauri src svelte.config.js tsconfig.json vite.config.ts weeek_widget.py 2>&1)"
+      "Bash(cd /c/Users/sokol/Desktop/weeek-widget && git add .claude .gitignore CLAUDE.md README.md docs index.html package-lock.json package.json run_widget.bat setup_autostart.bat src-tauri src svelte.config.js tsconfig.json vite.config.ts weeek_widget.py 2>&1)",
+      "Bash(cd /c/Users/sokol/Desktop/weeek-widget && git commit -m \"$\\(cat <<'EOF'\nchore: scaffold Tauri v2 + Svelte 5 project\n\nCo-Authored-By: Claude Opus 4.6 <noreply@anthropic.com>\nEOF\n\\)\" 2>&1)",
+      "Bash(cd \"C:/Users/sokol/Desktop/weeek-widget\" && npm run build 2>&1)",
+      "Bash(cd:*)",
+      "Bash(cd C:/Users/sokol/Desktop/weeek-widget && npx tsc --noEmit 2>&1)",
+      "Bash(cd C:/Users/sokol/Desktop/weeek-widget && npm run build 2>&1)",
+      "Bash(git:*)",
+      "Bash(cd C:/Users/sokol/Desktop/weeek-widget/src-tauri && cargo add tauri-plugin-autostart 2>&1)",
+      "Bash(cd /c/develop/AeuLab/weeek-widget && npm run tauri build 2>&1)"
     ]
   }
 }

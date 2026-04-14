@@ -38,9 +38,20 @@ export const themes = {
 
 export type ThemeName = keyof typeof themes;
 
-export function applyTheme(name: ThemeName) {
+export function applyTheme(name: ThemeName, opacity?: number) {
   const vars = themes[name];
   for (const [key, value] of Object.entries(vars)) {
-    document.documentElement.style.setProperty(key, value);
+    if (opacity != null && key.startsWith("--bg")) {
+      document.documentElement.style.setProperty(key, hexToRgba(value, opacity / 100));
+    } else {
+      document.documentElement.style.setProperty(key, value);
+    }
   }
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }

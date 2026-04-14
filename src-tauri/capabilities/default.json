@@ -17,7 +17,13 @@
     "fs:allow-mkdir",
     {
       "identifier": "fs:scope",
-      "allow": [{ "path": "$HOME/.weeek_widget/**" }]
-    }
+      "allow": [
+        { "path": "$HOME/.weeek_widget" },
+        { "path": "$HOME/.weeek_widget/**" }
+      ]
+    },
+    "autostart:allow-enable",
+    "autostart:allow-disable",
+    "autostart:allow-is-enabled"
   ]
 }

@@ -9,7 +9,7 @@ export function createApi(token: string) {
     Accept: "application/json",
   };
 
-  async function getTodayTasks(): Promise<Task[]> {
+  async function getTodayTasks(): Promise<Task[] | null> {
     const today = new Date();
     const day = `${String(today.getDate()).padStart(2, "0")}.${String(today.getMonth() + 1).padStart(2, "0")}.${today.getFullYear()}`;
     try {
@@ -17,11 +17,12 @@ export function createApi(token: string) {
         headers,
         signal: AbortSignal.timeout(10000),
       });
+      if (!resp.ok) return null;
       const data = await resp.json();
       if (data.success) return data.tasks ?? [];
-      return [];
+      return null;
     } catch {
-      return [];
+      return null;
     }
   }
 
