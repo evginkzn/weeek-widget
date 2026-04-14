@@ -8,6 +8,7 @@ export interface Task {
 export interface Config {
   api_token: string;
   refresh_interval_sec: number;
+  last_successful_sync_at: string | null;
   opacity: number;
   width: number;
   pos_x: number | null;

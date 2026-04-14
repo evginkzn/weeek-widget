@@ -10,6 +10,7 @@ const MAX_ABS_WINDOW_COORDINATE = 100000;
 const DEFAULT_CONFIG: Config = {
   api_token: "",
   refresh_interval_sec: 300,
+  last_successful_sync_at: null,
   opacity: 92,
   width: 380,
   pos_x: null,
@@ -43,12 +44,19 @@ function normalizeCoordinate(value: unknown): number | null {
   return Math.round(parsed);
 }
 
+function normalizeTimestamp(value: unknown): string | null {
+  if (typeof value !== "string" || value.trim() === "") return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
 export function normalizeConfig(saved: unknown): Config {
   const source = saved && typeof saved === "object" ? saved as Partial<Config> : {};
 
   return {
     api_token: typeof source.api_token === "string" ? source.api_token : DEFAULT_CONFIG.api_token,
     refresh_interval_sec: Math.round(clamp(toFiniteNumber(source.refresh_interval_sec) ?? DEFAULT_CONFIG.refresh_interval_sec, 30, 86400)),
+    last_successful_sync_at: normalizeTimestamp(source.last_successful_sync_at),
     opacity: normalizeOpacity(source.opacity),
     width: Math.round(clamp(toFiniteNumber(source.width) ?? DEFAULT_CONFIG.width, 280, 1200)),
     pos_x: normalizeCoordinate(source.pos_x),

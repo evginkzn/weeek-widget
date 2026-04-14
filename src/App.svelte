@@ -8,13 +8,25 @@
   import { enable, isEnabled } from "@tauri-apps/plugin-autostart";
   import { createApi } from "./lib/api";
   import { loadConfig, saveConfig } from "./lib/config";
+  import {
+    canRenderTaskSurface,
+    createInitialFailureScreenState,
+    createInitialLoadingScreenState,
+    createReadyScreenState,
+    createRenderErrorScreenState,
+    createRenderStaleScreenState,
+    createStaleScreenState,
+    createTokenErrorScreenState,
+    type ScreenState,
+  } from "./lib/screen-state";
   import { applyTheme } from "./lib/theme";
   import type { Config, Task } from "./lib/types";
   import "./app.css";
 
   let config = $state<Config | null>(null);
   let tasks = $state<Task[]>([]);
-  let initialLoading = $state(true);
+  let screenState = $state<ScreenState>(createInitialLoadingScreenState());
+  let lastSuccessfulSyncAt = $state<Date | null>(null);
   let isRefreshing = $state(false);
   let showTokenDialog = $state(false);
   let tokenInput = $state("");
@@ -30,6 +42,7 @@
   const DEFERRED_HIDE_MS = 220;
   const DEFAULT_WINDOW_HEIGHT = 600;
   const MIN_VISIBLE_EDGE = 48;
+  const STALE_BANNER_HEIGHT = 88;
   const WINDOWS_HIDDEN_COORDINATE = -32000;
 
   let completed = $derived(tasks.filter((t) => t.isCompleted).length);
@@ -38,6 +51,33 @@
     const active = filtered.filter((task) => !task.isCompleted);
     const done = filtered.filter((task) => task.isCompleted);
     return config?.show_completed ? [...active, ...done] : filtered;
+  });
+  let showsTaskSurface = $derived(canRenderTaskSurface(screenState));
+  let staleState = $derived(screenState.kind === "stale" ? screenState : null);
+  let canRetryBackground = $derived(
+    staleState !== null
+    && staleState.reason !== "unauthorized"
+    && !isRefreshing
+  );
+  let showBackgroundRetry = $derived(staleState !== null && staleState.reason !== "unauthorized");
+  let showBackgroundChangeToken = $derived(staleState?.reason === "unauthorized");
+  let lastSuccessfulSyncLabel = $derived.by(() => {
+    if (!lastSuccessfulSyncAt) return null;
+    const now = new Date();
+    const isSameDay = (
+      now.getFullYear() === lastSuccessfulSyncAt.getFullYear()
+      && now.getMonth() === lastSuccessfulSyncAt.getMonth()
+      && now.getDate() === lastSuccessfulSyncAt.getDate()
+    );
+
+    return isSameDay
+      ? `Last sync ${lastSuccessfulSyncAt.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`
+      : `Last sync ${lastSuccessfulSyncAt.toLocaleString(undefined, {
+        day: "2-digit",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      })}`;
   });
 
   function isPersistableCoordinate(value: number): boolean {
@@ -70,40 +110,8 @@
     return new LogicalPosition(x, y);
   }
 
-  onMount(async () => {
-    const cfg = await loadConfig();
-    config = cfg;
-    applyTheme(cfg.theme, cfg.opacity);
-
-    const win = getCurrentWindow();
-    const startupPosition = await resolveStartupPosition(cfg);
-    if (startupPosition) {
-      await win.setPosition(startupPosition);
-    }
-    if (await win.isMinimized()) {
-      await win.unminimize();
-    }
-    await win.show();
-
-    unlistenMove = await win.onMoved(async ({ payload }) => {
-      if (config) {
-        config.pos_x = isPersistableCoordinate(payload.x) ? payload.x : null;
-        config.pos_y = isPersistableCoordinate(payload.y) ? payload.y : null;
-        await saveConfig(config);
-      }
-    });
-
-    if (!(await isEnabled())) {
-      await enable();
-    }
-
-    if (!cfg.api_token) {
-      showTokenDialog = true;
-      initialLoading = false;
-    } else {
-      await refreshTasks("initial");
-      startAutoRefresh();
-    }
+  onMount(() => {
+    void initializeApp();
   });
 
   onDestroy(() => {
@@ -167,41 +175,153 @@
     }
   }
 
-  function getDesiredWindowHeight(): number | null {
+  function getDesiredWindowHeight(options?: { includeSyncMeta?: boolean }): number | null {
     if (!config) return null;
     const baseHeight = 44 + 24 + 10 + 30;
+    const staleBannerHeight = screenState.kind === "stale" ? STALE_BANNER_HEIGHT : 0;
+    const shouldIncludeSyncMeta = options?.includeSyncMeta ?? (lastSuccessfulSyncAt !== null);
+    const syncMetaHeight = shouldIncludeSyncMeta ? 22 : 0;
     const taskHeight = 44;
-    return Math.max(180, Math.min(baseHeight + visibleTasks.length * taskHeight, 800));
+    return Math.max(180, Math.min(baseHeight + staleBannerHeight + syncMetaHeight + visibleTasks.length * taskHeight, 800));
   }
 
-  async function syncWindowSize() {
-    const height = getDesiredWindowHeight();
-    if (!config || height == null || height === lastAppliedHeight) return;
-    await tick();
-    await getCurrentWindow().setSize(new LogicalSize(config.width, height));
-    lastAppliedHeight = height;
+  async function syncWindowSize(options?: { includeSyncMeta?: boolean }): Promise<boolean> {
+    const height = getDesiredWindowHeight(options);
+    if (!config || height == null || height === lastAppliedHeight) return true;
+    try {
+      await tick();
+      await getCurrentWindow().setSize(new LogicalSize(config.width, height));
+      lastAppliedHeight = height;
+      return true;
+    } catch (error) {
+      console.error("syncWindowSize failed:", error);
+      return false;
+    }
   }
 
-  async function refreshTasks(mode: "initial" | "background" | "mutation-sync" = "background") {
-    if (!config?.api_token || refreshInFlight) return;
+  async function initializeApp() {
+    screenState = createInitialLoadingScreenState();
+    isRefreshing = false;
+
+    try {
+      const cfg = await loadConfig();
+      config = cfg;
+      lastSuccessfulSyncAt = cfg.last_successful_sync_at ? new Date(cfg.last_successful_sync_at) : null;
+      applyTheme(cfg.theme, cfg.opacity);
+
+      const win = getCurrentWindow();
+      try {
+        const startupPosition = await resolveStartupPosition(cfg);
+        if (startupPosition) {
+          await win.setPosition(startupPosition);
+        }
+      } catch (error) {
+        console.error("resolve or apply startup position failed:", error);
+      }
+
+      try {
+        if (await win.isMinimized()) {
+          await win.unminimize();
+        }
+      } catch (error) {
+        console.error("unminimize check failed:", error);
+      }
+
+      try {
+        await win.show();
+      } catch (error) {
+        console.error("show window failed:", error);
+      }
+
+      if (!unlistenMove) {
+        try {
+          unlistenMove = await win.onMoved(async ({ payload }) => {
+            if (config) {
+              config.pos_x = isPersistableCoordinate(payload.x) ? payload.x : null;
+              config.pos_y = isPersistableCoordinate(payload.y) ? payload.y : null;
+              await saveConfig(config);
+            }
+          });
+        } catch (error) {
+          console.error("register onMoved listener failed:", error);
+        }
+      }
+
+      try {
+        if (!(await isEnabled())) {
+          await enable();
+        }
+      } catch (error) {
+        console.error("autostart setup failed:", error);
+      }
+
+      if (!cfg.api_token) {
+        showTokenDialog = true;
+        screenState = createTokenErrorScreenState("Enter your Weeek API token to load tasks.");
+        return;
+      }
+
+      showTokenDialog = false;
+      const loaded = await refreshTasks("initial");
+      if (loaded) {
+        startAutoRefresh();
+      }
+    } catch (error) {
+      console.error("initializeApp failed:", error);
+      screenState = createRenderErrorScreenState("Startup did not finish successfully. Try again or change the API token.");
+    }
+  }
+
+  async function retryInitialLoad() {
+    if (refreshInFlight) return;
+    await initializeApp();
+  }
+
+  async function retryBackgroundRefresh() {
+    if (isRefreshing || !staleState || staleState.reason === "unauthorized") return;
+    await refreshTasks("background");
+  }
+
+  async function refreshTasks(mode: "initial" | "background" | "mutation-sync" = "background"): Promise<boolean> {
+    if (!config?.api_token || refreshInFlight) return false;
     refreshInFlight = true;
     if (mode === "initial") {
-      initialLoading = true;
+      screenState = createInitialLoadingScreenState();
     } else {
       isRefreshing = true;
     }
     const api = createApi(config.api_token);
     try {
       const result = await api.getTodayTasks();
-      if (result !== null) {
-        replaceTasks(result);
-        await syncWindowSize();
+      if (!result.ok) {
+        if (mode === "initial") {
+          screenState = createInitialFailureScreenState(result.reason, result.message);
+        } else if (canRenderTaskSurface(screenState)) {
+          screenState = createStaleScreenState(result.reason, result.message);
+          await syncWindowSize();
+        }
+        return false;
       }
+
+      replaceTasks(result.tasks);
+      screenState = createReadyScreenState();
+      const nextSuccessfulSyncAt = new Date();
+      const resized = await syncWindowSize({ includeSyncMeta: true });
+      if (!resized) {
+        if (mode !== "initial") {
+        screenState = createRenderStaleScreenState();
+        }
+        return mode === "initial";
+      }
+      lastSuccessfulSyncAt = nextSuccessfulSyncAt;
+      if (config) {
+        config.last_successful_sync_at = nextSuccessfulSyncAt.toISOString();
+        await saveConfig(config);
+      }
+      return true;
     } finally {
       refreshInFlight = false;
-      if (mode === "initial") {
-        initialLoading = false;
-      } else {
+      if (mode !== "initial") {
         isRefreshing = false;
       }
     }
@@ -266,8 +386,11 @@
     config.api_token = tokenInput.trim();
     await saveConfig(config);
     showTokenDialog = false;
-    await refreshTasks("initial");
-    startAutoRefresh();
+    screenState = createInitialLoadingScreenState();
+    const loaded = await refreshTasks("initial");
+    if (loaded) {
+      startAutoRefresh();
+    }
   }
 
   function onContextMenu(e: MouseEvent) {
@@ -314,7 +437,7 @@
     />
     <button onclick={submitToken}>Connect</button>
   </div>
-{:else if config}
+{:else if config && showsTaskSurface}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="widget" oncontextmenu={onContextMenu} onclick={closeMenu}>
     <TitleBar
@@ -326,9 +449,30 @@
       onOpacityChange={handleOpacityChange}
     />
     <ProgressBar {completed} total={tasks.length} />
+    {#if lastSuccessfulSyncLabel}
+      <div class="sync-meta">{lastSuccessfulSyncLabel}</div>
+    {/if}
+    {#if staleState}
+      <div class="stale-banner">
+        <div class="stale-copy">
+          <strong>{staleState.title}</strong>
+          <span>{staleState.message}</span>
+        </div>
+        <div class="stale-actions">
+          {#if showBackgroundRetry}
+            <button onclick={() => void retryBackgroundRefresh()} disabled={!canRetryBackground}>
+              {isRefreshing ? "Retrying..." : "Retry update"}
+            </button>
+          {/if}
+          {#if showBackgroundChangeToken}
+            <button onclick={changeToken}>Change token</button>
+          {/if}
+        </div>
+      </div>
+    {/if}
     <TaskList
       tasks={visibleTasks}
-      {initialLoading}
+      isLoading={screenState.kind === "initial-loading"}
       {pendingTaskIds}
       onToggle={handleToggle}
     />
@@ -346,6 +490,21 @@
       </div>
     {/if}
   </div>
+{:else if screenState.kind === "token-error" || screenState.kind === "network-error" || screenState.kind === "data-error" || screenState.kind === "render-error"}
+  <div class="startup-error">
+    <h3>{screenState.title}</h3>
+    <p>{screenState.message}</p>
+    {#if lastSuccessfulSyncLabel}
+      <p class="startup-error-meta">{lastSuccessfulSyncLabel}</p>
+    {/if}
+    <div class="startup-error-actions">
+      {#if screenState.kind === "token-error"}
+        <button onclick={changeToken}>Change token</button>
+      {:else}
+        <button onclick={() => void retryInitialLoad()}>Retry</button>
+      {/if}
+    </div>
+  </div>
 {/if}
 
 <style>
@@ -357,6 +516,69 @@
     background: var(--bg);
     border-radius: 12px;
     overflow: hidden;
+  }
+
+  .stale-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px;
+    background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .stale-copy {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .stale-banner strong {
+    color: var(--fg);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .stale-banner span {
+    color: var(--fg-dim);
+    font-size: 10px;
+    line-height: 1.35;
+  }
+
+  .stale-actions {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .stale-actions button {
+    padding: 6px 10px;
+    background: var(--bg-task);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    color: var(--fg);
+    font-size: 10px;
+    cursor: pointer;
+  }
+
+  .stale-actions button:hover {
+    background: var(--bg-task-hover);
+  }
+
+  .stale-actions button:disabled {
+    cursor: wait;
+    opacity: 0.7;
+  }
+
+  .sync-meta {
+    padding: 0 12px 6px;
+    color: var(--fg-dim);
+    font-size: 10px;
+    line-height: 1.2;
   }
 
   .context-menu {
@@ -402,6 +624,53 @@
     padding: 20px;
     background: var(--bg);
     border-radius: 12px;
+  }
+
+  .startup-error {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    height: 100vh;
+    gap: 10px;
+    padding: 20px;
+    background: var(--bg);
+    border-radius: 12px;
+  }
+
+  .startup-error h3 {
+    color: var(--fg);
+    font-size: 15px;
+  }
+
+  .startup-error p {
+    color: var(--fg-dim);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .startup-error-meta {
+    color: var(--fg);
+    font-size: 11px;
+  }
+
+  .startup-error-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 6px;
+  }
+
+  .startup-error-actions button {
+    padding: 8px 12px;
+    background: var(--bg-task);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--fg);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .startup-error-actions button:hover {
+    background: var(--bg-task-hover);
   }
 
   .token-dialog h3 {

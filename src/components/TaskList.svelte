@@ -6,16 +6,16 @@
 
   interface Props {
     tasks: Task[];
-    initialLoading: boolean;
+    isLoading: boolean;
     pendingTaskIds: Set<number>;
     onToggle: (taskId: number, isCompleted: boolean) => void;
   }
 
-  let { tasks, initialLoading, pendingTaskIds, onToggle }: Props = $props();
+  let { tasks, isLoading, pendingTaskIds, onToggle }: Props = $props();
 </script>
 
 <div class="task-list">
-  {#if initialLoading}
+  {#if isLoading}
     <div class="empty" in:fade={{ duration: 120 }} out:fade={{ duration: 120 }}>⏳ Loading...</div>
   {:else if tasks.length === 0}
     <div class="empty" in:fade={{ duration: 120 }} out:fade={{ duration: 120 }}>🎉 No tasks for today!</div>
