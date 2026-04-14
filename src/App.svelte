@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy, tick } from "svelte";
+  import { listen } from "@tauri-apps/api/event";
   import { getCurrentWindow, primaryMonitor, availableMonitors } from "@tauri-apps/api/window";
   import { LogicalPosition, LogicalSize } from "@tauri-apps/api/dpi";
   import TitleBar from "./components/TitleBar.svelte";
@@ -28,10 +29,12 @@
   let screenState = $state<ScreenState>(createInitialLoadingScreenState());
   let lastSuccessfulSyncAt = $state<Date | null>(null);
   let isRefreshing = $state(false);
+  let showSettingsPanel = $state(false);
   let showTokenDialog = $state(false);
   let tokenInput = $state("");
   let refreshInterval: ReturnType<typeof setInterval> | null = null;
   let unlistenMove: (() => void) | null = null;
+  let unlistenTrayAction: (() => void) | null = null;
   let contextMenu = $state({ show: false, x: 0, y: 0 });
   let pendingTaskIds = $state<Set<number>>(new Set());
   let deferredHiddenTaskIds = $state<Set<number>>(new Set());
@@ -112,11 +115,13 @@
 
   onMount(() => {
     void initializeApp();
+    void registerTrayActionListener();
   });
 
   onDestroy(() => {
     if (refreshInterval) clearInterval(refreshInterval);
     if (unlistenMove) unlistenMove();
+    if (unlistenTrayAction) unlistenTrayAction();
     for (const timer of deferredHideTimers.values()) clearTimeout(timer);
     deferredHideTimers.clear();
   });
@@ -256,11 +261,13 @@
       }
 
       if (!cfg.api_token) {
+        showSettingsPanel = false;
         showTokenDialog = true;
         screenState = createTokenErrorScreenState("Enter your Weeek API token to load tasks.");
         return;
       }
 
+      showSettingsPanel = false;
       showTokenDialog = false;
       const loaded = await refreshTasks("initial");
       if (loaded) {
@@ -270,6 +277,35 @@
       console.error("initializeApp failed:", error);
       screenState = createRenderErrorScreenState("Startup did not finish successfully. Try again or change the API token.");
     }
+  }
+
+  async function registerTrayActionListener() {
+    unlistenTrayAction = await listen<string>("tray-action", async (event) => {
+      const action = event.payload;
+      if (action === "refresh") {
+        await refreshTasks("background");
+        return;
+      }
+
+      if (action === "open-settings") {
+        openSettings();
+      }
+    });
+  }
+
+  function openSettings() {
+    closeMenu();
+    if (!config?.api_token) {
+      showSettingsPanel = false;
+      showTokenDialog = true;
+      return;
+    }
+    showTokenDialog = false;
+    showSettingsPanel = true;
+  }
+
+  function closeSettings() {
+    showSettingsPanel = false;
   }
 
   async function retryInitialLoad() {
@@ -385,6 +421,7 @@
     if (!config || !tokenInput.trim()) return;
     config.api_token = tokenInput.trim();
     await saveConfig(config);
+    showSettingsPanel = false;
     showTokenDialog = false;
     screenState = createInitialLoadingScreenState();
     const loaded = await refreshTasks("initial");
@@ -414,6 +451,7 @@
   }
 
   function changeToken() {
+    showSettingsPanel = false;
     showTokenDialog = true;
     tokenInput = "";
     closeMenu();
@@ -452,6 +490,51 @@
     {#if lastSuccessfulSyncLabel}
       <div class="sync-meta">{lastSuccessfulSyncLabel}</div>
     {/if}
+    {#if showSettingsPanel && config}
+      <div class="settings-overlay" onclick={closeSettings}>
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div class="settings-panel" onclick={(event) => event.stopPropagation()}>
+          <div class="settings-header">
+            <h3>Settings</h3>
+            <button class="settings-close" onclick={closeSettings}>✕</button>
+          </div>
+
+          <div class="settings-row">
+            <span>Theme</span>
+            <button onclick={toggleTheme}>
+              {config.theme === "dark" ? "Switch to light" : "Switch to dark"}
+            </button>
+          </div>
+
+          <div class="settings-row">
+            <span>Opacity</span>
+            <div class="settings-slider">
+              <input
+                type="range"
+                min="20"
+                max="100"
+                step="5"
+                value={config.opacity}
+                oninput={(event) => handleOpacityChange(Number((event.target as HTMLInputElement).value))}
+              />
+              <span>{config.opacity}%</span>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <span>Completed tasks</span>
+            <button onclick={toggleShowCompleted}>
+              {config.show_completed ? "Hide completed" : "Show completed"}
+            </button>
+          </div>
+
+          <div class="settings-row">
+            <span>API token</span>
+            <button onclick={changeToken}>Change token</button>
+          </div>
+        </div>
+      </div>
+    {/if}
     {#if staleState}
       <div class="stale-banner">
         <div class="stale-copy">
@@ -480,6 +563,7 @@
     {#if contextMenu.show}
       <div class="context-menu" style="left: {contextMenu.x}px; top: {contextMenu.y}px;">
         <button onclick={() => refreshTasks("background")}>🔄 Refresh</button>
+        <button onclick={openSettings}>⚙️ Settings</button>
         <button onclick={changeToken}>🔑 Change token</button>
         <hr />
         <button onclick={toggleShowCompleted}>
@@ -579,6 +663,99 @@
     color: var(--fg-dim);
     font-size: 10px;
     line-height: 1.2;
+  }
+
+  .settings-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+    background: rgba(0, 0, 0, 0.32);
+    z-index: 150;
+  }
+
+  .settings-panel {
+    width: 100%;
+    max-width: 340px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px;
+    background: var(--bg-header);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  }
+
+  .settings-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .settings-header h3 {
+    color: var(--fg);
+    font-size: 13px;
+  }
+
+  .settings-close {
+    padding: 4px 8px;
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--fg-dim);
+    cursor: pointer;
+  }
+
+  .settings-close:hover {
+    background: var(--bg-task-hover);
+    color: var(--fg);
+  }
+
+  .settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--fg);
+    font-size: 11px;
+  }
+
+  .settings-row button {
+    padding: 6px 10px;
+    background: var(--bg-task);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--fg);
+    font-size: 11px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .settings-row button:hover {
+    background: var(--bg-task-hover);
+  }
+
+  .settings-slider {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 150px;
+  }
+
+  .settings-slider input[type="range"] {
+    flex: 1;
+    accent-color: var(--accent);
+  }
+
+  .settings-slider span {
+    color: var(--fg-dim);
+    font-size: 10px;
+    min-width: 34px;
+    text-align: right;
   }
 
   .context-menu {
