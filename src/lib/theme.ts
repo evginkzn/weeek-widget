@@ -89,6 +89,9 @@ const legacyAliases: ThemeTokenMap = {
 const opacityAffectingTokens = new Set([
   "--surface-app",
   "--surface-header",
+  "--surface-card",
+  "--surface-card-hover",
+  "--surface-card-done",
 ]);
 
 export const themes = semanticThemes;
