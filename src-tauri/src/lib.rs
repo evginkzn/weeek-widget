@@ -148,6 +148,35 @@ fn open_config_directory(app: tauri::AppHandle) -> Result<(), String> {
   Ok(())
 }
 
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+  #[cfg(target_os = "windows")]
+  {
+    Command::new("cmd")
+      .args(["/C", "start", "", &url])
+      .spawn()
+      .map_err(|error| error.to_string())?;
+  }
+
+  #[cfg(target_os = "macos")]
+  {
+    Command::new("open")
+      .arg(&url)
+      .spawn()
+      .map_err(|error| error.to_string())?;
+  }
+
+  #[cfg(all(unix, not(target_os = "macos")))]
+  {
+    Command::new("xdg-open")
+      .arg(&url)
+      .spawn()
+      .map_err(|error| error.to_string())?;
+  }
+
+  Ok(())
+}
+
 fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<TrayStatusState> {
   let status_item = MenuItem::with_id(app, TRAY_STATUS_ID, "Status: Starting", false, None::<&str>)?;
   let menu = MenuBuilder::new(app)
@@ -226,7 +255,8 @@ pub fn run() {
       set_tray_status,
       reset_window_position,
       get_diagnostics_meta,
-      open_config_directory
+      open_config_directory,
+      open_external_url
     ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");

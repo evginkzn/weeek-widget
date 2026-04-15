@@ -1,6 +1,7 @@
 <!-- src/components/TitleBar.svelte -->
 <script lang="ts">
   import { getCurrentWindow } from "@tauri-apps/api/window";
+  import Icon from "./icons/Icon.svelte";
 
   interface Props {
     themeName: "dark" | "light";
@@ -49,20 +50,28 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <header onmousedown={startDrag}>
   <div class="title">
-    <span class="icon">📋</span>
+    <span class="icon" aria-hidden="true">
+      <Icon name="tasks" size={16} />
+    </span>
     <span class="text">Today's Tasks</span>
   </div>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="controls" onmousedown={stopDrag}>
     <button onclick={onRefresh} title="Refresh" disabled={isRefreshing} class:refreshing={isRefreshing}>
-      <span class="refresh-icon">🔄</span>
+      <span class="refresh-icon" aria-hidden="true">
+        <Icon name="refresh" size={15} />
+      </span>
     </button>
-    <button onclick={onOpenSettings} title="Open settings">⚙️</button>
+    <button onclick={onOpenSettings} title="Open settings">
+      <Icon name="settings" size={15} />
+    </button>
     <button onclick={onToggleTheme} title="Toggle theme">
-      {themeName === "dark" ? "🌙" : "☀️"}
+      <Icon name={themeName === "dark" ? "sun" : "moon"} size={15} />
     </button>
     <div class="opacity-wrapper">
-      <button onclick={(e) => { e.stopPropagation(); toggleOpacityPopup(); }} title="Opacity">💧</button>
+      <button onclick={(e) => { e.stopPropagation(); toggleOpacityPopup(); }} title="Opacity">
+        <Icon name="droplet" size={15} />
+      </button>
       {#if showOpacityPopup}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div class="opacity-popup" onclick={(e) => e.stopPropagation()}>
@@ -78,7 +87,9 @@
         </div>
       {/if}
     </div>
-    <button onclick={close} title="Close" class="close">✕</button>
+    <button onclick={close} title="Close" class="close">
+      <Icon name="close" size={15} />
+    </button>
   </div>
 </header>
 
@@ -98,7 +109,10 @@
     gap: 6px;
   }
 
-  .icon { font-size: calc(var(--app-font-scale) * 14px); }
+  .icon {
+    display: inline-flex;
+    color: var(--fg-header);
+  }
 
   .text {
     font-size: calc(var(--app-font-scale) * 12px);
@@ -140,6 +154,10 @@
 
   .refresh-icon {
     display: inline-flex;
+  }
+
+  button :global(svg) {
+    display: block;
   }
 
   .refreshing .refresh-icon {

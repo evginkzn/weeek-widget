@@ -8,6 +8,7 @@
   import ProgressBar from "./components/ProgressBar.svelte";
   import SettingsPanel from "./components/SettingsPanel.svelte";
   import TaskList from "./components/TaskList.svelte";
+  import Icon from "./components/icons/Icon.svelte";
   import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
   import { createApi, type ConnectionTestResult } from "./lib/api";
   import { loadConfig, saveConfig } from "./lib/config";
@@ -53,6 +54,7 @@
   let appVersion = $state("unknown");
   let configDirectory = $state<string | null>(null);
   let isOpeningConfigDirectory = $state(false);
+  let workspaceId = $state<number | null>(null);
   let refreshInterval: ReturnType<typeof setInterval> | null = null;
   let unlistenMove: (() => void) | null = null;
   let unlistenTrayAction: (() => void) | null = null;
@@ -230,6 +232,17 @@
     }
   }
 
+  async function loadWorkspaceInfo(token: string) {
+    const result = await createApi(token).getWorkspaceInfo();
+    if (result.ok) {
+      workspaceId = result.workspaceId;
+      return;
+    }
+
+    workspaceId = null;
+    console.error("loadWorkspaceInfo failed:", result.message);
+  }
+
   function describeTokenCheckResult(result: ConnectionTestResult): { kind: "success" | "error"; message: string } {
     if (result.ok) {
       return {
@@ -362,7 +375,7 @@
     const staleBannerHeight = screenState.kind === "stale" ? STALE_BANNER_HEIGHT * fontScale : 0;
     const shouldIncludeSyncMeta = options?.includeSyncMeta ?? (lastSuccessfulSyncAt !== null);
     const syncMetaHeight = shouldIncludeSyncMeta ? 22 * fontScale : 0;
-    const taskHeight = 44 * fontScale;
+    const taskHeight = 68 * fontScale;
     return Math.max(180, Math.min(baseHeight + staleBannerHeight + syncMetaHeight + visibleTasks.length * taskHeight, 800));
   }
 
@@ -441,6 +454,7 @@
       }
 
       if (!cfg.api_token) {
+        workspaceId = null;
         showSettingsPanel = true;
         tokenFeedback = { kind: "info", message: "Enter a Weeek API token in settings to load tasks." };
         screenState = createTokenErrorScreenState("Enter your Weeek API token to load tasks.");
@@ -450,6 +464,7 @@
       }
 
       showSettingsPanel = false;
+      await loadWorkspaceInfo(cfg.api_token);
       const loaded = await refreshTasks("initial");
       if (loaded) {
         startAutoRefresh();
@@ -698,6 +713,7 @@
     screenState = createInitialLoadingScreenState();
     await syncTrayStatus();
     try {
+      await loadWorkspaceInfo(nextToken);
       const loaded = await refreshTasks("initial");
       if (loaded) {
         tokenFeedback = { kind: "success", message: "Token saved. Tasks were refreshed successfully." };
@@ -783,20 +799,55 @@
       tasks={visibleTasks}
       isLoading={screenState.kind === "initial-loading"}
       {pendingTaskIds}
+      {workspaceId}
       onToggle={handleToggle}
+      onOpenTask={async (taskId) => {
+        if (!workspaceId) return;
+        try {
+          await invoke("open_external_url", {
+            url: `https://app.weeek.net/ws/${workspaceId}/task/${taskId}`,
+          });
+        } catch (error) {
+          console.error("open task in Weeek failed:", error);
+          rememberDiagnosticError("Unable to open task", "The task link could not be opened in the browser.");
+        }
+      }}
     />
 
     {#if contextMenu.show}
       <div class="context-menu" style="left: {contextMenu.x}px; top: {contextMenu.y}px;">
-        <button onclick={() => refreshTasks("background")}>🔄 Refresh</button>
-        <button onclick={openSettings}>⚙️ Settings</button>
-        <button onclick={changeToken}>🔑 Change token</button>
-        <hr />
-        <button onclick={toggleShowCompleted}>
-          {config.show_completed ? "👁️ Hide completed" : "👁️ Show completed"}
+        <button onclick={() => refreshTasks("background")}>
+          <span class="menu-item">
+            <Icon name="refresh" size={15} />
+            <span>Refresh</span>
+          </span>
+        </button>
+        <button onclick={openSettings}>
+          <span class="menu-item">
+            <Icon name="settings" size={15} />
+            <span>Settings</span>
+          </span>
+        </button>
+        <button onclick={changeToken}>
+          <span class="menu-item">
+            <Icon name="key" size={15} />
+            <span>Change token</span>
+          </span>
         </button>
         <hr />
-        <button onclick={quit}>❌ Quit</button>
+        <button onclick={toggleShowCompleted}>
+          <span class="menu-item">
+            <Icon name={config.show_completed ? "eye-off" : "eye"} size={15} />
+            <span>{config.show_completed ? "Hide completed" : "Show completed"}</span>
+          </span>
+        </button>
+        <hr />
+        <button onclick={quit}>
+          <span class="menu-item">
+            <Icon name="power" size={15} />
+            <span>Quit</span>
+          </span>
+        </button>
       </div>
     {/if}
   </div>
@@ -956,6 +1007,16 @@
 
   .context-menu button:hover {
     background: var(--bg-task-hover);
+  }
+
+  .menu-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .menu-item :global(svg) {
+    flex-shrink: 0;
   }
 
   .context-menu hr {

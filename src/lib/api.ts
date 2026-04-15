@@ -12,6 +12,154 @@ export type ConnectionTestResult =
   | { ok: true; message: string }
   | { ok: false; reason: TasksLoadFailureReason; status?: number; message: string };
 
+export type WorkspaceInfoResult =
+  | { ok: true; workspaceId: number }
+  | { ok: false; reason: TasksLoadFailureReason; status?: number; message: string };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object";
+}
+
+function getPath(source: Record<string, unknown>, path: string[]): unknown {
+  let current: unknown = source;
+  for (const segment of path) {
+    if (!isRecord(current) || !(segment in current)) return null;
+    current = current[segment];
+  }
+  return current;
+}
+
+function readString(source: Record<string, unknown>, paths: string[][]): string | null {
+  for (const path of paths) {
+    const value = getPath(source, path);
+    if (typeof value === "string" && value.trim() !== "") {
+      return value.trim();
+    }
+  }
+  return null;
+}
+
+function readNumber(source: Record<string, unknown>, paths: string[][]): number | null {
+  for (const path of paths) {
+    const value = getPath(source, path);
+    const parsed = typeof value === "number" ? value : (typeof value === "string" ? Number(value) : NaN);
+    if (Number.isFinite(parsed)) {
+      return parsed;
+    }
+  }
+  return null;
+}
+
+function readBoolean(source: Record<string, unknown>, paths: string[][]): boolean | null {
+  for (const path of paths) {
+    const value = getPath(source, path);
+    if (typeof value === "boolean") return value;
+    if (typeof value === "number" && (value === 0 || value === 1)) return Boolean(value);
+    if (typeof value === "string") {
+      if (value === "true" || value === "1") return true;
+      if (value === "false" || value === "0") return false;
+    }
+  }
+  return null;
+}
+
+function normalizeTag(value: unknown): string | null {
+  if (typeof value === "string" && value.trim() !== "") {
+    return value.trim();
+  }
+
+  if (!isRecord(value)) return null;
+
+  return readString(value, [
+    ["name"],
+    ["title"],
+    ["label"],
+    ["text"],
+  ]);
+}
+
+function readTags(source: Record<string, unknown>, paths: string[][]): string[] {
+  for (const path of paths) {
+    const value = getPath(source, path);
+    if (!Array.isArray(value)) continue;
+
+    const tags = value
+      .map(normalizeTag)
+      .filter((tag): tag is string => Boolean(tag));
+
+    if (tags.length > 0) {
+      return [...new Set(tags)];
+    }
+  }
+
+  return [];
+}
+
+function normalizePriorityLabel(priority: number | null, source: Record<string, unknown>): string | null {
+  const fromPayload = readString(source, [
+    ["priorityLabel"],
+    ["priority_label"],
+    ["priorityName"],
+    ["priority_name"],
+    ["priority", "title"],
+    ["priority", "name"],
+  ]);
+
+  if (fromPayload) return fromPayload;
+  if (priority === 0) return "Low priority";
+  if (priority === 1) return "Medium priority";
+  if (priority === 2) return "High priority";
+  if (priority === 3) return "On hold";
+  return null;
+}
+
+function parseTask(value: unknown): Task | null {
+  if (!isRecord(value)) return null;
+
+  const id = readNumber(value, [["id"], ["taskId"], ["task_id"]]);
+  const title = readString(value, [["title"], ["name"], ["text"]]);
+  const isCompleted = readBoolean(value, [["isCompleted"], ["is_completed"], ["completed"]]);
+
+  if (id == null || title == null || isCompleted == null) {
+    return null;
+  }
+
+  const priority = readNumber(value, [
+    ["priority"],
+    ["priority", "id"],
+    ["priority", "level"],
+    ["priority_level"],
+  ]);
+
+  return {
+    id,
+    title,
+    isCompleted,
+    priority,
+    projectName: readString(value, [
+      ["projectName"],
+      ["project_name"],
+      ["project", "name"],
+      ["project", "title"],
+      ["project", "label"],
+    ]),
+    parentTitle: readString(value, [
+      ["parentTitle"],
+      ["parent_title"],
+      ["parent", "title"],
+      ["parent", "name"],
+      ["parentTask", "title"],
+      ["parent_task", "title"],
+    ]),
+    tags: readTags(value, [
+      ["tags"],
+      ["labels"],
+      ["tag_list"],
+    ]),
+    priorityLabel: normalizePriorityLabel(priority, value),
+  };
+}
+
 function buildTasksLoadError(status: number): TasksLoadResult {
   if (status === 401 || status === 403) {
     return {
@@ -37,17 +185,6 @@ function buildTasksLoadError(status: number): TasksLoadResult {
     status,
     message: `Unexpected API response (${status}).`,
   };
-}
-
-function isTask(value: unknown): value is Task {
-  if (!value || typeof value !== "object") return false;
-  const candidate = value as Partial<Task>;
-  return (
-    typeof candidate.id === "number"
-    && typeof candidate.title === "string"
-    && typeof candidate.isCompleted === "boolean"
-    && (candidate.priority === null || typeof candidate.priority === "number")
-  );
 }
 
 export function createApi(token: string) {
@@ -98,7 +235,7 @@ export function createApi(token: string) {
         return { ok: true, tasks: [] };
       }
 
-      if (!Array.isArray(payload.tasks) || !payload.tasks.every(isTask)) {
+      if (!Array.isArray(payload.tasks)) {
         return {
           ok: false,
           reason: "invalid-data",
@@ -106,7 +243,16 @@ export function createApi(token: string) {
         };
       }
 
-      return { ok: true, tasks: payload.tasks };
+      const tasks = payload.tasks.map(parseTask);
+      if (tasks.some((task) => task == null)) {
+        return {
+          ok: false,
+          reason: "invalid-data",
+          message: "The Weeek API returned tasks in an unexpected format.",
+        };
+      }
+
+      return { ok: true, tasks: tasks as Task[] };
     } catch (error) {
       const isTimeout = error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError");
       return {
@@ -175,5 +321,54 @@ export function createApi(token: string) {
     }
   }
 
-  return { getTodayTasks, completeTask, uncompleteTask, testConnection };
+  async function getWorkspaceInfo(): Promise<WorkspaceInfoResult> {
+    try {
+      const resp = await fetch(`${API_BASE}/ws`, {
+        headers,
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!resp.ok) return buildTasksLoadError(resp.status);
+
+      let data: unknown;
+      try {
+        data = await resp.json();
+      } catch {
+        return {
+          ok: false,
+          reason: "invalid-data",
+          message: "The Weeek API returned invalid JSON.",
+        };
+      }
+
+      if (!isRecord(data) || data.success !== true || !isRecord(data.workspace)) {
+        return {
+          ok: false,
+          reason: "invalid-data",
+          message: "The Weeek API returned an unexpected workspace payload.",
+        };
+      }
+
+      const workspaceId = readNumber(data.workspace, [["id"]]);
+      if (workspaceId == null) {
+        return {
+          ok: false,
+          reason: "invalid-data",
+          message: "The Weeek API workspace payload is missing the workspace id.",
+        };
+      }
+
+      return { ok: true, workspaceId };
+    } catch (error) {
+      const isTimeout = error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError");
+      return {
+        ok: false,
+        reason: "network",
+        message: isTimeout
+          ? "The request to the Weeek API timed out."
+          : "The network request to the Weeek API failed.",
+      };
+    }
+  }
+
+  return { getTodayTasks, completeTask, uncompleteTask, testConnection, getWorkspaceInfo };
 }

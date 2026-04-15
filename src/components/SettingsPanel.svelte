@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "./icons/Icon.svelte";
+
   interface Props {
     isOpen: boolean;
     themeName: "dark" | "light";
@@ -104,7 +106,9 @@
           <h3>Settings</h3>
           <p>All widget options are grouped here.</p>
         </div>
-        <button class="settings-close" onclick={onClose}>✕</button>
+        <button class="settings-close" onclick={onClose} title="Close settings" aria-label="Close settings">
+          <Icon name="close" size={15} />
+        </button>
       </div>
 
       <div class="settings-section">
@@ -311,6 +315,9 @@
   }
 
   .settings-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     padding: 4px 8px;
     background: none;
     border: 1px solid var(--border);
@@ -322,6 +329,10 @@
   .settings-close:hover {
     background: var(--bg-task-hover);
     color: var(--fg);
+  }
+
+  .settings-close :global(svg) {
+    display: block;
   }
 
   .settings-section {
