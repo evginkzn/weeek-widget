@@ -84,6 +84,10 @@
   </button>
 
   <div class="content">
+    {#if parentLabel}
+      <span class="parent-label" title={parentLabel}>{parentLabel}</span>
+    {/if}
+
     <div class="title-row">
       <span class="title" class:strikethrough={task.isCompleted}>
         {task.title}
@@ -101,13 +105,10 @@
       {/if}
     </div>
 
-    {#if projectLabel || parentLabel || visibleTags.length > 0 || hiddenTagsCount > 0 || taskMeta}
+    {#if projectLabel || visibleTags.length > 0 || hiddenTagsCount > 0 || taskMeta}
       <div class="meta-row">
         {#if projectLabel}
           <span class="project-chip" title={projectLabel}>{projectLabel}</span>
-        {/if}
-        {#if parentLabel}
-          <span class="parent-chip" title={parentLabel}>{parentLabel}</span>
         {/if}
         {#each visibleTags as tag}
           <span class="tag-chip" title={tag}>#{tag}</span>
@@ -179,7 +180,19 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 4px;
+  }
+
+  .parent-label {
+    display: block;
+    min-width: 0;
+    color: color-mix(in srgb, var(--fg-dim) 88%, var(--bg));
+    font-size: calc(var(--app-font-scale) * 9px);
+    line-height: 1.1;
+    font-weight: 450;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .title-row {
@@ -253,20 +266,6 @@
     background: color-mix(in srgb, var(--accent) 12%, var(--bg));
     border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border));
     color: color-mix(in srgb, var(--fg) 82%, var(--accent));
-    font-size: calc(var(--app-font-scale) * 9px);
-    line-height: 1.15;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .parent-chip {
-    flex: 0 1 16ch;
-    max-width: 16ch;
-    padding: 2px 6px;
-    border-radius: 6px;
-    color: var(--fg-dim);
-    background: color-mix(in srgb, var(--bg-task-hover) 72%, transparent);
     font-size: calc(var(--app-font-scale) * 9px);
     line-height: 1.15;
     white-space: nowrap;
@@ -352,7 +351,7 @@
   }
 
   .task-row.done .project-chip,
-  .task-row.done .parent-chip,
+  .task-row.done .parent-label,
   .task-row.done .tag-chip,
   .task-row.done .tag-more,
   .task-row.done .meta-copy,
@@ -367,7 +366,7 @@
     }
 
     .project-chip,
-    .parent-chip {
+    .parent-label {
       max-width: 13ch;
     }
 

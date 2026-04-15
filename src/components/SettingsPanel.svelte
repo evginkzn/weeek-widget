@@ -1,6 +1,8 @@
 <script lang="ts">
   import Icon from "./icons/Icon.svelte";
 
+  const DEFAULT_FONT_SIZE = 12;
+
   interface Props {
     isOpen: boolean;
     themeName: "dark" | "light";
@@ -94,6 +96,8 @@
   function handleFontSizeInput(event: Event) {
     onFontSizeChange(Number((event.target as HTMLInputElement).value));
   }
+
+  let uiScaleLabel = $derived(`${Math.round((fontSize / DEFAULT_FONT_SIZE) * 100)}%`);
 </script>
 
 {#if isOpen}
@@ -178,17 +182,17 @@
           </div>
         </div>
         <div class="settings-row">
-          <span>Font size</span>
+          <span>UI scale</span>
           <div class="settings-slider">
             <input
               type="range"
               min="9"
-              max="18"
+              max="20"
               step="1"
               value={fontSize}
               oninput={handleFontSizeInput}
             />
-            <span>{fontSize}px</span>
+            <span>{uiScaleLabel}</span>
           </div>
         </div>
       </div>

@@ -70,6 +70,7 @@
   const parentTitleCache = new Map<number, string>();
   const DEFERRED_HIDE_MS = 220;
   const DEFAULT_WINDOW_HEIGHT = 600;
+  const FONT_SCALE_BASELINE = 11;
   const MIN_VISIBLE_EDGE = 48;
   const STALE_BANNER_HEIGHT = 88;
   const WINDOWS_HIDDEN_COORDINATE = -32000;
@@ -212,11 +213,11 @@
   }
 
   function getFontScale() {
-    return Math.max(0.8, (config?.font_size ?? 11) / 11);
+    return Math.max(0.8, (config?.font_size ?? 12) / FONT_SCALE_BASELINE);
   }
 
   function applyFontSize(fontSize: number) {
-    document.documentElement.style.setProperty("--app-font-scale", String(fontSize / 11));
+    document.documentElement.style.setProperty("--app-font-scale", String(fontSize / FONT_SCALE_BASELINE));
     document.documentElement.style.setProperty("--app-font-size", `${fontSize}px`);
   }
 

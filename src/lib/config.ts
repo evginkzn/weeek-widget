@@ -6,8 +6,11 @@ const CONFIG_DIR_NAME = ".weeek_widget";
 const CONFIG_FILE_NAME = "config.json";
 const WINDOWS_HIDDEN_COORDINATE = -32000;
 const MAX_ABS_WINDOW_COORDINATE = 100000;
+const CURRENT_CONFIG_VERSION = 2;
+const DEFAULT_FONT_SIZE = 12;
 
 const DEFAULT_CONFIG: Config = {
+  config_version: CURRENT_CONFIG_VERSION,
   api_token: "",
   refresh_interval_sec: 300,
   last_successful_sync_at: null,
@@ -17,7 +20,7 @@ const DEFAULT_CONFIG: Config = {
   pos_y: null,
   theme: "dark",
   show_completed: true,
-  font_size: 11,
+  font_size: DEFAULT_FONT_SIZE,
 };
 
 function toFiniteNumber(value: unknown): number | null {
@@ -50,10 +53,21 @@ function normalizeTimestamp(value: unknown): string | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
+function normalizeFontSize(value: unknown, isLegacyConfig: boolean): number {
+  const parsed = Math.round(clamp(toFiniteNumber(value) ?? DEFAULT_CONFIG.font_size, 9, 24));
+  if (isLegacyConfig && parsed === 11) {
+    return DEFAULT_FONT_SIZE;
+  }
+  return parsed;
+}
+
 export function normalizeConfig(saved: unknown): Config {
   const source = saved && typeof saved === "object" ? saved as Partial<Config> : {};
+  const sourceVersion = toFiniteNumber(source.config_version);
+  const isLegacyConfig = sourceVersion == null || sourceVersion < CURRENT_CONFIG_VERSION;
 
   return {
+    config_version: CURRENT_CONFIG_VERSION,
     api_token: typeof source.api_token === "string" ? source.api_token : DEFAULT_CONFIG.api_token,
     refresh_interval_sec: Math.round(clamp(toFiniteNumber(source.refresh_interval_sec) ?? DEFAULT_CONFIG.refresh_interval_sec, 30, 86400)),
     last_successful_sync_at: normalizeTimestamp(source.last_successful_sync_at),
@@ -63,7 +77,7 @@ export function normalizeConfig(saved: unknown): Config {
     pos_y: normalizeCoordinate(source.pos_y),
     theme: source.theme === "light" ? "light" : "dark",
     show_completed: typeof source.show_completed === "boolean" ? source.show_completed : DEFAULT_CONFIG.show_completed,
-    font_size: Math.round(clamp(toFiniteNumber(source.font_size) ?? DEFAULT_CONFIG.font_size, 9, 24)),
+    font_size: normalizeFontSize(source.font_size, isLegacyConfig),
   };
 }
 

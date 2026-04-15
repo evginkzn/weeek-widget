@@ -12,6 +12,7 @@ export interface Task {
 }
 
 export interface Config {
+  config_version?: number;
   api_token: string;
   refresh_interval_sec: number;
   last_successful_sync_at: string | null;

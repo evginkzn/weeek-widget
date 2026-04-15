@@ -2,7 +2,7 @@
 
 Desktop widget for Windows that shows today's tasks from [Weeek](https://weeek.net).
 
-Current implementation is **Tauri v2 + Svelte 5 + TypeScript**. The old Python prototype is still in the repository as legacy material, but it is no longer the primary app.
+Current implementation is **Tauri v2 + Svelte 5 + TypeScript**.
 
 ## Current state
 
@@ -14,9 +14,11 @@ The repository already contains a working Tauri desktop app with:
 - tray icon with status, refresh, settings, reset position, restart and quit
 - unified settings panel
 - token validation and reload from settings
-- appearance settings: theme, opacity, width, font size
+- appearance settings: theme, opacity, width and UI scale
 - behavior settings: refresh interval, show completed, autostart, reset position
 - diagnostics section: app version, last successful sync, last error, config folder
+- two-line task cards with project, parent task, tags and compact priority marker
+- `Open in Weeek` action from the task card
 
 ## Repository layout
 
@@ -26,14 +28,6 @@ Main app:
 - `src-tauri/` — Rust/Tauri backend
 - `tmp/` — working notes and backlog documents
 - `docs/plans/` — migration notes and implementation plans
-
-Legacy files still present in the repo:
-
-- `weeek_widget.py`
-- `run_widget.bat`
-- `setup_autostart.bat`
-
-These files describe the old Python version and should not be treated as the main run path for the current app.
 
 ## Requirements
 
@@ -118,6 +112,13 @@ Tray icon:
 - quit
 - inspect current app status from tray text and tooltip
 
+Task cards:
+
+- show parent task above the title when it exists
+- show project and tags in a secondary metadata row
+- show a compact priority marker instead of emoji
+- allow opening the original task in Weeek
+
 ## Settings
 
 The app stores its config in:
@@ -130,6 +131,7 @@ Current config shape:
 
 ```json
 {
+  "config_version": 2,
   "api_token": "",
   "refresh_interval_sec": 300,
   "last_successful_sync_at": null,
@@ -139,7 +141,7 @@ Current config shape:
   "pos_y": null,
   "theme": "dark",
   "show_completed": true,
-  "font_size": 11
+  "font_size": 12
 }
 ```
 
@@ -147,7 +149,8 @@ Notes:
 
 - `opacity` is stored as a percent value from `20` to `100`
 - `width` is clamped to a safe range
-- `font_size` is persisted and applied to the UI
+- `font_size` is used as the persisted UI scale value
+- `config_version` is used for config migrations
 - `pos_x` and `pos_y` are maintained automatically
 - `last_successful_sync_at` is updated only after a successful refresh
 
@@ -163,6 +166,16 @@ The settings panel already exposes:
 - autostart state
 - config directory path
 - button to open the config folder
+
+## Manual smoke checks
+
+- valid token: widget loads tasks and updates `Last sync`
+- invalid token: settings validation fails and token error state is shown
+- tray actions: refresh, open settings, reset position, quit
+- task toggle: complete and uncomplete a task without UI desync
+- task card context: parent task, project, tags and `Open in Weeek` are shown when available
+- UI scale: changing scale updates both text and spacing without layout collapse
+- window recovery: reset position brings the widget back on screen
 
 ## Troubleshooting
 
@@ -195,6 +208,6 @@ Usually this means one of the local prerequisites is missing:
 - Visual Studio C++ Build Tools
 - WebView2 runtime
 
-### README vs old Python files
+### Old notes mention Python files
 
-If you see references to `weeek_widget.py` or `.bat` launchers in old notes, treat them as legacy artifacts. The current app in this repository is the Tauri implementation.
+Some historical notes in `tmp/` or older plans may still mention the removed Python prototype. The current app in this repository is the Tauri implementation.
