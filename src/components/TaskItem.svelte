@@ -199,10 +199,10 @@
   .parent-label {
     display: block;
     min-width: 0;
-    color: color-mix(in srgb, var(--text-secondary) 88%, var(--surface-shell));
+    color: var(--text-secondary);
     font-size: clamp(10px, calc(var(--app-font-scale) * 9px), 11px);
     line-height: 1.05;
-    font-weight: 400;
+    font-weight: 500;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -264,7 +264,7 @@
 
   .strikethrough {
     text-decoration: line-through;
-    color: var(--text-tertiary);
+    color: var(--text-secondary);
   }
 
   .meta-row {
@@ -303,7 +303,8 @@
     flex: 1 1 100%;
     order: -1;
     min-width: 0;
-    color: color-mix(in srgb, var(--text-primary) 68%, var(--text-secondary));
+    color: var(--text-secondary);
+    font-weight: 500;
     font-size: clamp(10px, calc(var(--app-font-scale) * 10px), 12px);
     line-height: 1.25;
     white-space: normal;
@@ -332,7 +333,7 @@
   .tag-more {
     flex: 0 0 auto;
     max-width: none;
-    color: color-mix(in srgb, var(--text-primary) 70%, var(--text-secondary));
+    color: var(--text-primary);
   }
 
   .meta-copy {
@@ -346,6 +347,7 @@
   .meta-label {
     min-width: 0;
     color: var(--text-secondary);
+    font-weight: 500;
     font-size: clamp(10px, calc(var(--app-font-scale) * 10px), 12px);
     line-height: 1.15;
     white-space: nowrap;
@@ -393,7 +395,7 @@
   .task-row.done .tag-more,
   .task-row.done .meta-copy,
   .task-row.done .open-link {
-    opacity: 0.76;
+    opacity: 0.84;
   }
 
   @media (max-width: 360px) {
