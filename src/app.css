@@ -5,8 +5,14 @@
   box-sizing: border-box;
 }
 
+:root {
+  --app-font-scale: 1;
+  --app-font-size: 11px;
+}
+
 html, body {
   font-family: "Segoe UI", sans-serif;
+  font-size: var(--app-font-size);
   background: transparent;
   color: var(--fg);
   overflow: hidden;

@@ -1,13 +1,15 @@
 <script lang="ts">
   import { onMount, onDestroy, tick } from "svelte";
   import { listen } from "@tauri-apps/api/event";
+  import { invoke } from "@tauri-apps/api/core";
   import { getCurrentWindow, primaryMonitor, availableMonitors } from "@tauri-apps/api/window";
   import { LogicalPosition, LogicalSize } from "@tauri-apps/api/dpi";
   import TitleBar from "./components/TitleBar.svelte";
   import ProgressBar from "./components/ProgressBar.svelte";
+  import SettingsPanel from "./components/SettingsPanel.svelte";
   import TaskList from "./components/TaskList.svelte";
-  import { enable, isEnabled } from "@tauri-apps/plugin-autostart";
-  import { createApi } from "./lib/api";
+  import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
+  import { createApi, type ConnectionTestResult } from "./lib/api";
   import { loadConfig, saveConfig } from "./lib/config";
   import {
     canRenderTaskSurface,
@@ -24,23 +26,43 @@
   import type { Config, Task } from "./lib/types";
   import "./app.css";
 
+  type DiagnosticErrorRecord = {
+    title: string;
+    message: string;
+    at: Date;
+  };
+
+  type DiagnosticsMeta = {
+    version: string;
+    configDir: string;
+  };
+
   let config = $state<Config | null>(null);
   let tasks = $state<Task[]>([]);
   let screenState = $state<ScreenState>(createInitialLoadingScreenState());
   let lastSuccessfulSyncAt = $state<Date | null>(null);
+  let lastDiagnosticError = $state<DiagnosticErrorRecord | null>(null);
   let isRefreshing = $state(false);
   let showSettingsPanel = $state(false);
-  let showTokenDialog = $state(false);
   let tokenInput = $state("");
+  let tokenFeedback = $state<{ kind: "success" | "error" | "info"; message: string } | null>(null);
+  let isCheckingToken = $state(false);
+  let isSavingToken = $state(false);
+  let autostartEnabled = $state(false);
+  let autostartBusy = $state(false);
+  let appVersion = $state("unknown");
+  let configDirectory = $state<string | null>(null);
+  let isOpeningConfigDirectory = $state(false);
   let refreshInterval: ReturnType<typeof setInterval> | null = null;
   let unlistenMove: (() => void) | null = null;
   let unlistenTrayAction: (() => void) | null = null;
   let contextMenu = $state({ show: false, x: 0, y: 0 });
   let pendingTaskIds = $state<Set<number>>(new Set());
   let deferredHiddenTaskIds = $state<Set<number>>(new Set());
+  let lastTrayStatusSignature = "";
 
   let refreshInFlight = false;
-  let lastAppliedHeight: number | null = null;
+  let lastAppliedWindowSize: string | null = null;
   const deferredHideTimers = new Map<number, ReturnType<typeof setTimeout>>();
   const DEFERRED_HIDE_MS = 220;
   const DEFAULT_WINDOW_HEIGHT = 600;
@@ -82,6 +104,159 @@
         minute: "2-digit",
       })}`;
   });
+  let diagnosticsLastSyncLabel = $derived(
+    lastSuccessfulSyncAt
+      ? lastSuccessfulSyncAt.toLocaleString(undefined, {
+        day: "2-digit",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      })
+      : "Never"
+  );
+  let diagnosticsLastErrorMessage = $derived(
+    lastDiagnosticError
+      ? `${lastDiagnosticError.title}. ${lastDiagnosticError.message}`
+      : "No errors recorded in this session."
+  );
+  let diagnosticsLastErrorAtLabel = $derived(
+    lastDiagnosticError
+      ? lastDiagnosticError.at.toLocaleString(undefined, {
+        day: "2-digit",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      })
+      : null
+  );
+
+  function getTrayStatusPayload(): { status: string; tooltip: string } {
+    if (screenState.kind === "initial-loading" || isRefreshing) {
+      return {
+        status: "Refreshing",
+        tooltip: "Weeek Widget: refreshing tasks",
+      };
+    }
+
+    if (
+      screenState.kind === "token-error"
+      || (screenState.kind === "stale" && screenState.reason === "unauthorized")
+    ) {
+      return {
+        status: "Token error",
+        tooltip: "Weeek Widget: API token needs attention",
+      };
+    }
+
+    if (
+      screenState.kind === "network-error"
+      || (screenState.kind === "stale" && (screenState.reason === "network" || screenState.reason === "server"))
+    ) {
+      return {
+        status: "Connection error",
+        tooltip: "Weeek Widget: unable to sync with Weeek",
+      };
+    }
+
+    if (
+      screenState.kind === "data-error"
+      || screenState.kind === "render-error"
+      || (
+        screenState.kind === "stale"
+        && (screenState.reason === "invalid-data" || screenState.reason === "unknown" || screenState.reason === "render")
+      )
+    ) {
+      return {
+        status: "Sync issue",
+        tooltip: "Weeek Widget: the last update finished with an error",
+      };
+    }
+
+    return {
+      status: "Up to date",
+      tooltip: "Weeek Widget: tasks are up to date",
+    };
+  }
+
+  async function syncTrayStatus() {
+    const { status, tooltip } = getTrayStatusPayload();
+    const signature = `${status}|${tooltip}`;
+    if (signature === lastTrayStatusSignature) return;
+
+    lastTrayStatusSignature = signature;
+
+    try {
+      await invoke("set_tray_status", { status, tooltip });
+    } catch (error) {
+      lastTrayStatusSignature = "";
+      console.error("syncTrayStatus failed:", error);
+    }
+  }
+
+  function syncTokenInputFromConfig() {
+    tokenInput = config?.api_token ?? "";
+  }
+
+  function rememberDiagnosticError(title: string, message: string) {
+    lastDiagnosticError = {
+      title,
+      message,
+      at: new Date(),
+    };
+  }
+
+  function getFontScale() {
+    return Math.max(0.8, (config?.font_size ?? 11) / 11);
+  }
+
+  function applyFontSize(fontSize: number) {
+    document.documentElement.style.setProperty("--app-font-scale", String(fontSize / 11));
+    document.documentElement.style.setProperty("--app-font-size", `${fontSize}px`);
+  }
+
+  function resetTokenFeedback() {
+    tokenFeedback = null;
+  }
+
+  async function loadDiagnosticsMeta() {
+    try {
+      const meta = await invoke<DiagnosticsMeta>("get_diagnostics_meta");
+      appVersion = meta.version;
+      configDirectory = meta.configDir;
+    } catch (error) {
+      console.error("loadDiagnosticsMeta failed:", error);
+    }
+  }
+
+  function describeTokenCheckResult(result: ConnectionTestResult): { kind: "success" | "error"; message: string } {
+    if (result.ok) {
+      return {
+        kind: "success",
+        message: "Token is valid. You can save it and reload tasks.",
+      };
+    }
+
+    if (result.reason === "unauthorized") {
+      return {
+        kind: "error",
+        message: "Weeek rejected this token. Check that it is current and copied completely.",
+      };
+    }
+
+    if (result.reason === "network" || result.reason === "server") {
+      return {
+        kind: "error",
+        message: "Could not verify the token because Weeek is unavailable right now.",
+      };
+    }
+
+    return {
+      kind: "error",
+      message: result.message,
+    };
+  }
 
   function isPersistableCoordinate(value: number): boolean {
     return Number.isFinite(value) && value > WINDOWS_HIDDEN_COORDINATE && Math.abs(value) <= 100000;
@@ -182,21 +357,24 @@
 
   function getDesiredWindowHeight(options?: { includeSyncMeta?: boolean }): number | null {
     if (!config) return null;
-    const baseHeight = 44 + 24 + 10 + 30;
-    const staleBannerHeight = screenState.kind === "stale" ? STALE_BANNER_HEIGHT : 0;
+    const fontScale = getFontScale();
+    const baseHeight = (44 + 24 + 10 + 30) * fontScale;
+    const staleBannerHeight = screenState.kind === "stale" ? STALE_BANNER_HEIGHT * fontScale : 0;
     const shouldIncludeSyncMeta = options?.includeSyncMeta ?? (lastSuccessfulSyncAt !== null);
-    const syncMetaHeight = shouldIncludeSyncMeta ? 22 : 0;
-    const taskHeight = 44;
+    const syncMetaHeight = shouldIncludeSyncMeta ? 22 * fontScale : 0;
+    const taskHeight = 44 * fontScale;
     return Math.max(180, Math.min(baseHeight + staleBannerHeight + syncMetaHeight + visibleTasks.length * taskHeight, 800));
   }
 
   async function syncWindowSize(options?: { includeSyncMeta?: boolean }): Promise<boolean> {
     const height = getDesiredWindowHeight(options);
-    if (!config || height == null || height === lastAppliedHeight) return true;
+    if (!config || height == null) return true;
+    const sizeSignature = `${config.width}x${height}`;
+    if (sizeSignature === lastAppliedWindowSize) return true;
     try {
       await tick();
       await getCurrentWindow().setSize(new LogicalSize(config.width, height));
-      lastAppliedHeight = height;
+      lastAppliedWindowSize = sizeSignature;
       return true;
     } catch (error) {
       console.error("syncWindowSize failed:", error);
@@ -207,12 +385,16 @@
   async function initializeApp() {
     screenState = createInitialLoadingScreenState();
     isRefreshing = false;
+    await syncTrayStatus();
 
     try {
       const cfg = await loadConfig();
       config = cfg;
+      syncTokenInputFromConfig();
       lastSuccessfulSyncAt = cfg.last_successful_sync_at ? new Date(cfg.last_successful_sync_at) : null;
       applyTheme(cfg.theme, cfg.opacity);
+      applyFontSize(cfg.font_size);
+      await loadDiagnosticsMeta();
 
       const win = getCurrentWindow();
       try {
@@ -253,22 +435,21 @@
       }
 
       try {
-        if (!(await isEnabled())) {
-          await enable();
-        }
+        autostartEnabled = await isEnabled();
       } catch (error) {
-        console.error("autostart setup failed:", error);
+        console.error("autostart state check failed:", error);
       }
 
       if (!cfg.api_token) {
-        showSettingsPanel = false;
-        showTokenDialog = true;
+        showSettingsPanel = true;
+        tokenFeedback = { kind: "info", message: "Enter a Weeek API token in settings to load tasks." };
         screenState = createTokenErrorScreenState("Enter your Weeek API token to load tasks.");
+        rememberDiagnosticError(screenState.title, screenState.message);
+        await syncTrayStatus();
         return;
       }
 
       showSettingsPanel = false;
-      showTokenDialog = false;
       const loaded = await refreshTasks("initial");
       if (loaded) {
         startAutoRefresh();
@@ -276,6 +457,8 @@
     } catch (error) {
       console.error("initializeApp failed:", error);
       screenState = createRenderErrorScreenState("Startup did not finish successfully. Try again or change the API token.");
+      rememberDiagnosticError(screenState.title, screenState.message);
+      await syncTrayStatus();
     }
   }
 
@@ -295,17 +478,14 @@
 
   function openSettings() {
     closeMenu();
-    if (!config?.api_token) {
-      showSettingsPanel = false;
-      showTokenDialog = true;
-      return;
-    }
-    showTokenDialog = false;
+    syncTokenInputFromConfig();
+    resetTokenFeedback();
     showSettingsPanel = true;
   }
 
   function closeSettings() {
     showSettingsPanel = false;
+    resetTokenFeedback();
   }
 
   async function retryInitialLoad() {
@@ -326,16 +506,20 @@
     } else {
       isRefreshing = true;
     }
+    await syncTrayStatus();
     const api = createApi(config.api_token);
     try {
       const result = await api.getTodayTasks();
       if (!result.ok) {
         if (mode === "initial") {
           screenState = createInitialFailureScreenState(result.reason, result.message);
+          rememberDiagnosticError(screenState.title, screenState.message);
         } else if (canRenderTaskSurface(screenState)) {
           screenState = createStaleScreenState(result.reason, result.message);
+          rememberDiagnosticError(screenState.title, screenState.message);
           await syncWindowSize();
         }
+        await syncTrayStatus();
         return false;
       }
 
@@ -345,7 +529,9 @@
       const resized = await syncWindowSize({ includeSyncMeta: true });
       if (!resized) {
         if (mode !== "initial") {
-        screenState = createRenderStaleScreenState();
+          screenState = createRenderStaleScreenState();
+          rememberDiagnosticError(screenState.title, screenState.message);
+          await syncTrayStatus();
         }
         return mode === "initial";
       }
@@ -360,6 +546,7 @@
       if (mode !== "initial") {
         isRefreshing = false;
       }
+      await syncTrayStatus();
     }
   }
 
@@ -417,16 +604,114 @@
     await saveConfig(config);
   }
 
-  async function submitToken() {
-    if (!config || !tokenInput.trim()) return;
-    config.api_token = tokenInput.trim();
+  async function handleRefreshIntervalChange(value: number) {
+    if (!config) return;
+    config.refresh_interval_sec = value;
     await saveConfig(config);
-    showSettingsPanel = false;
-    showTokenDialog = false;
+    startAutoRefresh();
+  }
+
+  async function handleWidthChange(value: number) {
+    if (!config) return;
+    config.width = value;
+    await saveConfig(config);
+    await syncWindowSize({ includeSyncMeta: lastSuccessfulSyncAt !== null });
+  }
+
+  async function handleFontSizeChange(value: number) {
+    if (!config) return;
+    config.font_size = value;
+    applyFontSize(value);
+    await saveConfig(config);
+    await syncWindowSize({ includeSyncMeta: lastSuccessfulSyncAt !== null });
+  }
+
+  async function handleAutostartToggle() {
+    if (autostartBusy) return;
+    autostartBusy = true;
+    try {
+      if (autostartEnabled) {
+        await disable();
+        autostartEnabled = false;
+      } else {
+        await enable();
+        autostartEnabled = true;
+      }
+    } catch (error) {
+      console.error("autostart toggle failed:", error);
+    } finally {
+      autostartBusy = false;
+    }
+  }
+
+  async function resetWindowPosition() {
+    try {
+      await invoke("reset_window_position");
+      if (config) {
+        config.pos_x = null;
+        config.pos_y = null;
+        await saveConfig(config);
+      }
+    } catch (error) {
+      console.error("resetWindowPosition failed:", error);
+    }
+  }
+
+  async function openConfigDirectory() {
+    if (isOpeningConfigDirectory) return;
+    isOpeningConfigDirectory = true;
+    try {
+      await invoke("open_config_directory");
+    } catch (error) {
+      console.error("openConfigDirectory failed:", error);
+      rememberDiagnosticError("Unable to open config folder", "The settings directory could not be opened automatically.");
+    } finally {
+      isOpeningConfigDirectory = false;
+    }
+  }
+
+  async function checkToken() {
+    const nextToken = tokenInput.trim();
+    if (!nextToken || isCheckingToken || isSavingToken) return;
+
+    isCheckingToken = true;
+    resetTokenFeedback();
+
+    try {
+      const result = await createApi(nextToken).testConnection();
+      tokenFeedback = describeTokenCheckResult(result);
+    } finally {
+      isCheckingToken = false;
+    }
+  }
+
+  async function submitToken() {
+    const nextToken = tokenInput.trim();
+    if (!config || !nextToken || isSavingToken || isCheckingToken) return;
+
+    isSavingToken = true;
+    resetTokenFeedback();
+
+    config.api_token = nextToken;
+    syncTokenInputFromConfig();
+    await saveConfig(config);
     screenState = createInitialLoadingScreenState();
-    const loaded = await refreshTasks("initial");
-    if (loaded) {
-      startAutoRefresh();
+    await syncTrayStatus();
+    try {
+      const loaded = await refreshTasks("initial");
+      if (loaded) {
+        tokenFeedback = { kind: "success", message: "Token saved. Tasks were refreshed successfully." };
+        showSettingsPanel = false;
+        startAutoRefresh();
+        return;
+      }
+
+      tokenFeedback = screenState.kind === "token-error"
+        ? { kind: "error", message: "Token was saved, but Weeek rejected it during reload." }
+        : { kind: "error", message: "Token was saved, but tasks could not be reloaded yet." };
+      showSettingsPanel = true;
+    } finally {
+      isSavingToken = false;
     }
   }
 
@@ -451,10 +736,7 @@
   }
 
   function changeToken() {
-    showSettingsPanel = false;
-    showTokenDialog = true;
-    tokenInput = "";
-    closeMenu();
+    openSettings();
   }
 
   async function quit() {
@@ -463,19 +745,7 @@
   }
 </script>
 
-{#if showTokenDialog}
-  <div class="token-dialog">
-    <h3>Enter Weeek API Token</h3>
-    <p>Settings &rarr; API &rarr; Create token</p>
-    <input
-      type="text"
-      bind:value={tokenInput}
-      placeholder="Paste your token..."
-      onkeydown={(e) => e.key === "Enter" && submitToken()}
-    />
-    <button onclick={submitToken}>Connect</button>
-  </div>
-{:else if config && showsTaskSurface}
+{#if config && showsTaskSurface}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="widget" oncontextmenu={onContextMenu} onclick={closeMenu}>
     <TitleBar
@@ -483,57 +753,13 @@
       opacity={config.opacity}
       {isRefreshing}
       onRefresh={() => refreshTasks("background")}
+      onOpenSettings={openSettings}
       onToggleTheme={toggleTheme}
       onOpacityChange={handleOpacityChange}
     />
     <ProgressBar {completed} total={tasks.length} />
     {#if lastSuccessfulSyncLabel}
       <div class="sync-meta">{lastSuccessfulSyncLabel}</div>
-    {/if}
-    {#if showSettingsPanel && config}
-      <div class="settings-overlay" onclick={closeSettings}>
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <div class="settings-panel" onclick={(event) => event.stopPropagation()}>
-          <div class="settings-header">
-            <h3>Settings</h3>
-            <button class="settings-close" onclick={closeSettings}>✕</button>
-          </div>
-
-          <div class="settings-row">
-            <span>Theme</span>
-            <button onclick={toggleTheme}>
-              {config.theme === "dark" ? "Switch to light" : "Switch to dark"}
-            </button>
-          </div>
-
-          <div class="settings-row">
-            <span>Opacity</span>
-            <div class="settings-slider">
-              <input
-                type="range"
-                min="20"
-                max="100"
-                step="5"
-                value={config.opacity}
-                oninput={(event) => handleOpacityChange(Number((event.target as HTMLInputElement).value))}
-              />
-              <span>{config.opacity}%</span>
-            </div>
-          </div>
-
-          <div class="settings-row">
-            <span>Completed tasks</span>
-            <button onclick={toggleShowCompleted}>
-              {config.show_completed ? "Hide completed" : "Show completed"}
-            </button>
-          </div>
-
-          <div class="settings-row">
-            <span>API token</span>
-            <button onclick={changeToken}>Change token</button>
-          </div>
-        </div>
-      </div>
     {/if}
     {#if staleState}
       <div class="stale-banner">
@@ -583,12 +809,52 @@
     {/if}
     <div class="startup-error-actions">
       {#if screenState.kind === "token-error"}
-        <button onclick={changeToken}>Change token</button>
+        <button onclick={openSettings}>Open settings</button>
       {:else}
         <button onclick={() => void retryInitialLoad()}>Retry</button>
+        <button onclick={openSettings}>Open settings</button>
       {/if}
     </div>
   </div>
+{/if}
+
+{#if config}
+  <SettingsPanel
+    isOpen={showSettingsPanel}
+    themeName={config.theme}
+    opacity={config.opacity}
+    showCompleted={config.show_completed}
+    refreshIntervalSec={config.refresh_interval_sec}
+    windowWidth={config.width}
+    fontSize={config.font_size}
+    tokenValue={tokenInput}
+    tokenDirty={tokenInput.trim() !== (config.api_token ?? "").trim()}
+    hasSavedToken={Boolean(config.api_token)}
+    {autostartEnabled}
+    {appVersion}
+    lastSyncLabel={diagnosticsLastSyncLabel}
+    lastErrorMessage={diagnosticsLastErrorMessage}
+    lastErrorAtLabel={diagnosticsLastErrorAtLabel}
+    {configDirectory}
+    {isCheckingToken}
+    {isSavingToken}
+    {autostartBusy}
+    {isOpeningConfigDirectory}
+    {tokenFeedback}
+    onClose={closeSettings}
+    onToggleTheme={toggleTheme}
+    onOpacityChange={handleOpacityChange}
+    onToggleShowCompleted={toggleShowCompleted}
+    onRefreshIntervalChange={handleRefreshIntervalChange}
+    onWidthChange={handleWidthChange}
+    onFontSizeChange={handleFontSizeChange}
+    onToggleAutostart={handleAutostartToggle}
+    onResetPosition={resetWindowPosition}
+    onOpenConfigDirectory={openConfigDirectory}
+    onTokenInput={(value) => { tokenInput = value; resetTokenFeedback(); }}
+    onCheckToken={checkToken}
+    onSubmitToken={submitToken}
+  />
 {/if}
 
 <style>
@@ -623,13 +889,13 @@
 
   .stale-banner strong {
     color: var(--fg);
-    font-size: 11px;
+    font-size: calc(var(--app-font-scale) * 11px);
     font-weight: 600;
   }
 
   .stale-banner span {
     color: var(--fg-dim);
-    font-size: 10px;
+    font-size: calc(var(--app-font-scale) * 10px);
     line-height: 1.35;
   }
 
@@ -645,7 +911,7 @@
     border: 1px solid var(--border);
     border-radius: 7px;
     color: var(--fg);
-    font-size: 10px;
+    font-size: calc(var(--app-font-scale) * 10px);
     cursor: pointer;
   }
 
@@ -661,101 +927,8 @@
   .sync-meta {
     padding: 0 12px 6px;
     color: var(--fg-dim);
-    font-size: 10px;
+    font-size: calc(var(--app-font-scale) * 10px);
     line-height: 1.2;
-  }
-
-  .settings-overlay {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 14px;
-    background: rgba(0, 0, 0, 0.32);
-    z-index: 150;
-  }
-
-  .settings-panel {
-    width: 100%;
-    max-width: 340px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 14px;
-    background: var(--bg-header);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-  }
-
-  .settings-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .settings-header h3 {
-    color: var(--fg);
-    font-size: 13px;
-  }
-
-  .settings-close {
-    padding: 4px 8px;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    color: var(--fg-dim);
-    cursor: pointer;
-  }
-
-  .settings-close:hover {
-    background: var(--bg-task-hover);
-    color: var(--fg);
-  }
-
-  .settings-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    color: var(--fg);
-    font-size: 11px;
-  }
-
-  .settings-row button {
-    padding: 6px 10px;
-    background: var(--bg-task);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    color: var(--fg);
-    font-size: 11px;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .settings-row button:hover {
-    background: var(--bg-task-hover);
-  }
-
-  .settings-slider {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 150px;
-  }
-
-  .settings-slider input[type="range"] {
-    flex: 1;
-    accent-color: var(--accent);
-  }
-
-  .settings-slider span {
-    color: var(--fg-dim);
-    font-size: 10px;
-    min-width: 34px;
-    text-align: right;
   }
 
   .context-menu {
@@ -776,7 +949,7 @@
     background: none;
     border: none;
     color: var(--fg);
-    font-size: 11px;
+    font-size: calc(var(--app-font-scale) * 11px);
     text-align: left;
     cursor: pointer;
   }
@@ -789,18 +962,6 @@
     border: none;
     border-top: 1px solid var(--border);
     margin: 4px 0;
-  }
-
-  .token-dialog {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    height: 100vh;
-    gap: 10px;
-    padding: 20px;
-    background: var(--bg);
-    border-radius: 12px;
   }
 
   .startup-error {
@@ -816,18 +977,18 @@
 
   .startup-error h3 {
     color: var(--fg);
-    font-size: 15px;
+    font-size: calc(var(--app-font-scale) * 15px);
   }
 
   .startup-error p {
     color: var(--fg-dim);
-    font-size: 12px;
+    font-size: calc(var(--app-font-scale) * 12px);
     line-height: 1.5;
   }
 
   .startup-error-meta {
     color: var(--fg);
-    font-size: 11px;
+    font-size: calc(var(--app-font-scale) * 11px);
   }
 
   .startup-error-actions {
@@ -842,7 +1003,7 @@
     border: 1px solid var(--border);
     border-radius: 8px;
     color: var(--fg);
-    font-size: 12px;
+    font-size: calc(var(--app-font-scale) * 12px);
     cursor: pointer;
   }
 
@@ -850,43 +1011,4 @@
     background: var(--bg-task-hover);
   }
 
-  .token-dialog h3 {
-    color: var(--fg);
-    font-size: 14px;
-  }
-
-  .token-dialog p {
-    color: var(--fg-dim);
-    font-size: 11px;
-  }
-
-  .token-dialog input {
-    width: 100%;
-    padding: 8px 12px;
-    background: var(--bg-task);
-    color: var(--fg);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    font-family: "Consolas", monospace;
-    font-size: 11px;
-    outline: none;
-  }
-
-  .token-dialog input:focus {
-    border-color: var(--accent);
-  }
-
-  .token-dialog button {
-    padding: 6px 20px;
-    background: var(--accent);
-    color: white;
-    border: none;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 11px;
-  }
-
-  .token-dialog button:hover {
-    opacity: 0.9;
-  }
 </style>

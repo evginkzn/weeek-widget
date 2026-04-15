@@ -42,7 +42,7 @@
   .empty {
     text-align: center;
     color: var(--fg-dim);
-    font-size: 12px;
+    font-size: calc(var(--app-font-scale) * 12px);
     padding: 30px 0;
   }
 </style>

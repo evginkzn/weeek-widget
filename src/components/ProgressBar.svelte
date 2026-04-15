@@ -31,7 +31,7 @@
     display: flex;
     justify-content: space-between;
     padding: 6px 12px 2px;
-    font-size: 9px;
+    font-size: calc(var(--app-font-scale) * 9px);
     color: var(--fg-dim);
   }
 

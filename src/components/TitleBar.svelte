@@ -7,11 +7,12 @@
     opacity: number;
     isRefreshing: boolean;
     onRefresh: () => Promise<void> | void;
+    onOpenSettings: () => void;
     onToggleTheme: () => void;
     onOpacityChange: (value: number) => void;
   }
 
-  let { themeName, opacity, isRefreshing, onRefresh, onToggleTheme, onOpacityChange }: Props = $props();
+  let { themeName, opacity, isRefreshing, onRefresh, onOpenSettings, onToggleTheme, onOpacityChange }: Props = $props();
 
   let showOpacityPopup = $state(false);
 
@@ -56,6 +57,7 @@
     <button onclick={onRefresh} title="Refresh" disabled={isRefreshing} class:refreshing={isRefreshing}>
       <span class="refresh-icon">🔄</span>
     </button>
+    <button onclick={onOpenSettings} title="Open settings">⚙️</button>
     <button onclick={onToggleTheme} title="Toggle theme">
       {themeName === "dark" ? "🌙" : "☀️"}
     </button>
@@ -96,10 +98,10 @@
     gap: 6px;
   }
 
-  .icon { font-size: 14px; }
+  .icon { font-size: calc(var(--app-font-scale) * 14px); }
 
   .text {
-    font-size: 12px;
+    font-size: calc(var(--app-font-scale) * 12px);
     font-weight: 600;
     color: var(--fg-header);
   }
@@ -114,7 +116,7 @@
     background: none;
     border: none;
     color: var(--fg-dim);
-    font-size: 11px;
+    font-size: calc(var(--app-font-scale) * 11px);
     padding: 4px 6px;
     cursor: pointer;
     border-radius: 4px;
@@ -172,7 +174,7 @@
   }
 
   .opacity-value {
-    font-size: 10px;
+    font-size: calc(var(--app-font-scale) * 10px);
     color: var(--fg-dim);
     min-width: 32px;
     text-align: right;

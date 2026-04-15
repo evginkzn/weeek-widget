@@ -8,6 +8,10 @@ export type TasksLoadResult =
   | { ok: true; tasks: Task[] }
   | { ok: false; reason: TasksLoadFailureReason; status?: number; message: string };
 
+export type ConnectionTestResult =
+  | { ok: true; message: string }
+  | { ok: false; reason: TasksLoadFailureReason; status?: number; message: string };
+
 function buildTasksLoadError(status: number): TasksLoadResult {
   if (status === 401 || status === 403) {
     return {
@@ -143,7 +147,7 @@ export function createApi(token: string) {
     }
   }
 
-  async function testConnection(): Promise<boolean> {
+  async function testConnection(): Promise<ConnectionTestResult> {
     try {
       const today = new Date();
       const day = `${String(today.getDate()).padStart(2, "0")}.${String(today.getMonth() + 1).padStart(2, "0")}.${today.getFullYear()}`;
@@ -151,9 +155,23 @@ export function createApi(token: string) {
         headers,
         signal: AbortSignal.timeout(10000),
       });
-      return resp.ok;
-    } catch {
-      return false;
+      if (resp.ok) {
+        return {
+          ok: true,
+          message: "The Weeek API accepted the token.",
+        };
+      }
+
+      return buildTasksLoadError(resp.status);
+    } catch (error) {
+      const isTimeout = error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError");
+      return {
+        ok: false,
+        reason: "network",
+        message: isTimeout
+          ? "The request to the Weeek API timed out."
+          : "The network request to the Weeek API failed.",
+      };
     }
   }
 

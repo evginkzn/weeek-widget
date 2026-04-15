@@ -93,6 +93,7 @@
   .title {
     flex: 1;
     word-wrap: break-word;
+    font-size: calc(var(--app-font-scale) * 12px);
     line-height: 1.4;
   }
 
@@ -103,6 +104,6 @@
 
   .priority {
     flex-shrink: 0;
-    font-size: 10px;
+    font-size: calc(var(--app-font-scale) * 10px);
   }
 </style>
