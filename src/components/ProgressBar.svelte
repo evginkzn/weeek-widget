@@ -32,12 +32,12 @@
     justify-content: space-between;
     padding: 6px 12px 2px;
     font-size: calc(var(--app-font-scale) * 9px);
-    color: var(--fg-dim);
+    color: var(--text-secondary);
   }
 
   .track {
     height: 4px;
-    background: var(--border);
+    background: var(--stroke-subtle);
     margin: 2px 12px 6px;
     border-radius: 2px;
     overflow: hidden;
@@ -45,12 +45,12 @@
 
   .bar {
     height: 100%;
-    background: var(--accent);
+    background: var(--status-info);
     border-radius: 2px;
     transition: width 0.3s ease;
   }
 
   .bar.done {
-    background: var(--accent-green);
+    background: var(--status-success);
   }
 </style>

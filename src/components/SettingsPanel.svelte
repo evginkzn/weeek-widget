@@ -186,7 +186,7 @@
           <div class="settings-slider">
             <input
               type="range"
-              min="9"
+              min="10"
               max="20"
               step="1"
               value={fontSize}
@@ -280,7 +280,7 @@
     align-items: center;
     justify-content: center;
     padding: 14px;
-    background: rgba(0, 0, 0, 0.32);
+    background: var(--surface-scrim);
     z-index: 150;
   }
 
@@ -293,8 +293,8 @@
     gap: 14px;
     padding: 16px;
     overflow: auto;
-    background: var(--bg-header);
-    border: 1px solid var(--border);
+    background: var(--surface-floating);
+    border: 1px solid var(--stroke-default);
     border-radius: 12px;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
   }
@@ -307,14 +307,14 @@
   }
 
   .settings-header h3 {
-    color: var(--fg);
+    color: var(--text-primary);
     font-size: calc(var(--app-font-scale) * 14px);
   }
 
   .settings-header p {
     margin-top: 4px;
-    color: var(--fg-dim);
-    font-size: calc(var(--app-font-scale) * 10px);
+    color: var(--text-secondary);
+    font-size: clamp(10px, calc(var(--app-font-scale) * 10px), 12px);
     line-height: 1.4;
   }
 
@@ -324,15 +324,24 @@
     justify-content: center;
     padding: 4px 8px;
     background: none;
-    border: 1px solid var(--border);
+    border: 1px solid var(--stroke-default);
     border-radius: 8px;
-    color: var(--fg-dim);
+    color: var(--text-secondary);
     cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s;
   }
 
   .settings-close:hover {
-    background: var(--bg-task-hover);
-    color: var(--fg);
+    background: var(--surface-card-hover);
+    color: var(--text-primary);
+  }
+
+  .settings-close:focus-visible {
+    outline: none;
+    background: var(--surface-card-hover);
+    color: var(--text-primary);
+    border-color: var(--action-primary);
+    box-shadow: 0 0 0 1px var(--action-primary);
   }
 
   .settings-close :global(svg) {
@@ -344,14 +353,14 @@
     flex-direction: column;
     gap: 10px;
     padding: 12px;
-    background: color-mix(in srgb, var(--bg) 82%, transparent);
-    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface-card) 92%, var(--surface-app));
+    border: 1px solid var(--stroke-default);
     border-radius: 10px;
   }
 
   .settings-section-title {
-    color: var(--fg);
-    font-size: calc(var(--app-font-scale) * 11px);
+    color: var(--text-primary);
+    font-size: clamp(11px, calc(var(--app-font-scale) * 11px), 13px);
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -361,43 +370,50 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    color: var(--fg);
-    font-size: calc(var(--app-font-scale) * 11px);
+    color: var(--text-primary);
+    font-size: clamp(11px, calc(var(--app-font-scale) * 11px), 13px);
   }
 
   .settings-field input {
     width: 100%;
     padding: 8px 10px;
-    background: var(--bg-task);
-    color: var(--fg);
-    border: 1px solid var(--border);
+    background: var(--surface-card);
+    color: var(--text-primary);
+    border: 1px solid var(--stroke-default);
     border-radius: 8px;
     font-family: "Consolas", monospace;
-    font-size: calc(var(--app-font-scale) * 11px);
+    font-size: clamp(11px, calc(var(--app-font-scale) * 11px), 13px);
     outline: none;
   }
 
   .settings-field input:focus {
-    border-color: var(--accent);
+    border-color: var(--action-primary);
   }
 
   .settings-note {
-    color: var(--fg-dim);
-    font-size: calc(var(--app-font-scale) * 10px);
+    color: var(--text-secondary);
+    font-size: clamp(10px, calc(var(--app-font-scale) * 10px), 12px);
   }
 
   .settings-primary {
     padding: 7px 12px;
-    background: var(--accent);
-    color: white;
+    background: var(--action-primary);
+    color: var(--text-on-accent);
     border: none;
     border-radius: 8px;
     cursor: pointer;
-    font-size: calc(var(--app-font-scale) * 11px);
+    font-size: clamp(11px, calc(var(--app-font-scale) * 11px), 13px);
+    transition: background 0.15s, opacity 0.15s, box-shadow 0.15s;
   }
 
   .settings-primary:hover {
     opacity: 0.92;
+  }
+
+  .settings-primary:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 1px var(--text-inverse), 0 0 0 3px color-mix(in srgb, var(--action-primary) 40%, transparent);
+    opacity: 1;
   }
 
   .settings-primary:disabled {
@@ -407,16 +423,25 @@
 
   .settings-secondary {
     padding: 7px 12px;
-    background: var(--bg-task);
-    color: var(--fg);
-    border: 1px solid var(--border);
+    background: var(--surface-card);
+    color: var(--text-primary);
+    border: 1px solid var(--stroke-default);
     border-radius: 8px;
     cursor: pointer;
-    font-size: calc(var(--app-font-scale) * 11px);
+    font-size: clamp(11px, calc(var(--app-font-scale) * 11px), 13px);
+    transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, color 0.15s;
   }
 
   .settings-secondary:hover {
-    background: var(--bg-task-hover);
+    background: var(--surface-card-hover);
+  }
+
+  .settings-secondary:focus-visible {
+    outline: none;
+    background: var(--surface-card-hover);
+    border-color: var(--action-primary);
+    box-shadow: 0 0 0 1px var(--action-primary);
+    color: var(--text-primary);
   }
 
   .settings-secondary:disabled {
@@ -433,21 +458,21 @@
   .settings-feedback {
     padding: 8px 10px;
     border-radius: 8px;
-    font-size: calc(var(--app-font-scale) * 10px);
+    font-size: clamp(10px, calc(var(--app-font-scale) * 10px), 12px);
     line-height: 1.4;
-    border: 1px solid var(--border);
-    color: var(--fg);
-    background: color-mix(in srgb, var(--bg-task) 88%, transparent);
+    border: 1px solid var(--stroke-default);
+    color: var(--text-primary);
+    background: color-mix(in srgb, var(--surface-card) 94%, var(--surface-app));
   }
 
   .feedback-success {
-    border-color: color-mix(in srgb, #2bb673 45%, var(--border));
-    background: color-mix(in srgb, #2bb673 12%, var(--bg));
+    border-color: color-mix(in srgb, var(--status-success) 45%, var(--stroke-default));
+    background: color-mix(in srgb, var(--status-success) 12%, var(--surface-shell));
   }
 
   .feedback-error {
-    border-color: color-mix(in srgb, #e35d6a 45%, var(--border));
-    background: color-mix(in srgb, #e35d6a 12%, var(--bg));
+    border-color: color-mix(in srgb, var(--status-danger) 45%, var(--stroke-default));
+    background: color-mix(in srgb, var(--status-danger) 12%, var(--surface-shell));
   }
 
   .settings-row {
@@ -455,23 +480,32 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    color: var(--fg);
-    font-size: calc(var(--app-font-scale) * 11px);
+    color: var(--text-primary);
+    font-size: clamp(11px, calc(var(--app-font-scale) * 11px), 13px);
   }
 
   .settings-row button {
     padding: 6px 10px;
-    background: var(--bg-task);
-    border: 1px solid var(--border);
+    background: var(--surface-card);
+    border: 1px solid var(--stroke-default);
     border-radius: 8px;
-    color: var(--fg);
-    font-size: calc(var(--app-font-scale) * 11px);
+    color: var(--text-primary);
+    font-size: clamp(11px, calc(var(--app-font-scale) * 11px), 13px);
     cursor: pointer;
     white-space: nowrap;
+    transition: background 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s;
   }
 
   .settings-row button:hover {
-    background: var(--bg-task-hover);
+    background: var(--surface-card-hover);
+  }
+
+  .settings-row button:focus-visible {
+    outline: none;
+    background: var(--surface-card-hover);
+    border-color: var(--action-primary);
+    box-shadow: 0 0 0 1px var(--action-primary);
+    color: var(--text-primary);
   }
 
   .settings-slider {
@@ -483,12 +517,18 @@
 
   .settings-slider input[type="range"] {
     flex: 1;
-    accent-color: var(--accent);
+    accent-color: var(--action-primary);
+  }
+
+  .settings-slider input[type="range"]:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 1px var(--action-primary);
+    border-radius: 999px;
   }
 
   .settings-slider span {
-    color: var(--fg-dim);
-    font-size: calc(var(--app-font-scale) * 10px);
+    color: var(--text-secondary);
+    font-size: clamp(10px, calc(var(--app-font-scale) * 10px), 12px);
     min-width: 34px;
     text-align: right;
   }
@@ -501,26 +541,26 @@
   }
 
   .diagnostics-label {
-    color: var(--fg-dim);
-    font-size: calc(var(--app-font-scale) * 10px);
+    color: var(--text-secondary);
+    font-size: clamp(10px, calc(var(--app-font-scale) * 10px), 12px);
     text-transform: uppercase;
     letter-spacing: 0.04em;
   }
 
   .diagnostics-value {
-    color: var(--fg);
-    font-size: calc(var(--app-font-scale) * 11px);
+    color: var(--text-primary);
+    font-size: clamp(11px, calc(var(--app-font-scale) * 11px), 13px);
     line-height: 1.4;
   }
 
   .diagnostics-meta {
-    color: var(--fg-dim);
-    font-size: calc(var(--app-font-scale) * 10px);
+    color: var(--text-secondary);
+    font-size: clamp(10px, calc(var(--app-font-scale) * 10px), 12px);
   }
 
   .diagnostics-path {
-    color: var(--fg);
-    font-size: calc(var(--app-font-scale) * 10px);
+    color: var(--text-primary);
+    font-size: clamp(10px, calc(var(--app-font-scale) * 10px), 12px);
     line-height: 1.4;
     word-break: break-all;
   }

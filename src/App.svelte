@@ -65,12 +65,16 @@
 
   let refreshInFlight = false;
   let lastAppliedWindowSize: string | null = null;
+  let latestWindowSyncRequest = 0;
+  let appearanceSaveTimer: ReturnType<typeof setTimeout> | null = null;
   const deferredHideTimers = new Map<number, ReturnType<typeof setTimeout>>();
   const projectNameCache = new Map<number, string>();
   const parentTitleCache = new Map<number, string>();
   const DEFERRED_HIDE_MS = 220;
   const DEFAULT_WINDOW_HEIGHT = 600;
   const FONT_SCALE_BASELINE = 11;
+  const MIN_FONT_SIZE = 10;
+  const MAX_FONT_SIZE = 20;
   const MIN_VISIBLE_EDGE = 48;
   const STALE_BANNER_HEIGHT = 88;
   const WINDOWS_HIDDEN_COORDINATE = -32000;
@@ -213,12 +217,17 @@
   }
 
   function getFontScale() {
-    return Math.max(0.8, (config?.font_size ?? 12) / FONT_SCALE_BASELINE);
+    return normalizeFontSize(config?.font_size ?? 12) / FONT_SCALE_BASELINE;
   }
 
   function applyFontSize(fontSize: number) {
-    document.documentElement.style.setProperty("--app-font-scale", String(fontSize / FONT_SCALE_BASELINE));
-    document.documentElement.style.setProperty("--app-font-size", `${fontSize}px`);
+    const normalizedFontSize = normalizeFontSize(fontSize);
+    document.documentElement.style.setProperty("--app-font-scale", String(normalizedFontSize / FONT_SCALE_BASELINE));
+    document.documentElement.style.setProperty("--app-font-size", `${normalizedFontSize}px`);
+  }
+
+  function normalizeFontSize(fontSize: number) {
+    return Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, fontSize));
   }
 
   function resetTokenFeedback() {
@@ -357,6 +366,7 @@
     if (refreshInterval) clearInterval(refreshInterval);
     if (unlistenMove) unlistenMove();
     if (unlistenTrayAction) unlistenTrayAction();
+    if (appearanceSaveTimer) clearTimeout(appearanceSaveTimer);
     for (const timer of deferredHideTimers.values()) clearTimeout(timer);
     deferredHideTimers.clear();
   });
@@ -426,13 +436,32 @@
     return Math.max(180, Math.min(baseHeight + staleBannerHeight + syncMetaHeight + visibleTasks.length * taskHeight, 800));
   }
 
+  function scheduleAppearanceSave() {
+    if (!config) return;
+    if (appearanceSaveTimer) {
+      clearTimeout(appearanceSaveTimer);
+    }
+
+    appearanceSaveTimer = setTimeout(() => {
+      if (!config) return;
+      void saveConfig(config).catch((error) => {
+        console.error("saveConfig after appearance change failed:", error);
+      });
+      appearanceSaveTimer = null;
+    }, 140);
+  }
+
   async function syncWindowSize(options?: { includeSyncMeta?: boolean }): Promise<boolean> {
+    const requestId = ++latestWindowSyncRequest;
+    await tick();
+    if (requestId !== latestWindowSyncRequest) return false;
+
     const height = getDesiredWindowHeight(options);
     if (!config || height == null) return true;
+
     const sizeSignature = `${config.width}x${height}`;
     if (sizeSignature === lastAppliedWindowSize) return true;
     try {
-      await tick();
       await getCurrentWindow().setSize(new LogicalSize(config.width, height));
       lastAppliedWindowSize = sizeSignature;
       return true;
@@ -450,10 +479,11 @@
     try {
       const cfg = await loadConfig();
       config = cfg;
+      config.font_size = normalizeFontSize(cfg.font_size);
       syncTokenInputFromConfig();
       lastSuccessfulSyncAt = cfg.last_successful_sync_at ? new Date(cfg.last_successful_sync_at) : null;
       applyTheme(cfg.theme, cfg.opacity);
-      applyFontSize(cfg.font_size);
+      applyFontSize(config.font_size);
       await loadDiagnosticsMeta();
 
       const win = getCurrentWindow();
@@ -664,7 +694,7 @@
     if (!config) return;
     config.opacity = value;
     applyTheme(config.theme, value);
-    await saveConfig(config);
+    scheduleAppearanceSave();
   }
 
   async function handleRefreshIntervalChange(value: number) {
@@ -677,15 +707,16 @@
   async function handleWidthChange(value: number) {
     if (!config) return;
     config.width = value;
-    await saveConfig(config);
+    scheduleAppearanceSave();
     await syncWindowSize({ includeSyncMeta: lastSuccessfulSyncAt !== null });
   }
 
   async function handleFontSizeChange(value: number) {
     if (!config) return;
-    config.font_size = value;
-    applyFontSize(value);
-    await saveConfig(config);
+    const normalizedFontSize = normalizeFontSize(value);
+    config.font_size = normalizedFontSize;
+    applyFontSize(normalizedFontSize);
+    scheduleAppearanceSave();
     await syncWindowSize({ includeSyncMeta: lastSuccessfulSyncAt !== null });
   }
 
@@ -962,7 +993,7 @@
     flex-direction: column;
     height: 100%;
     position: relative;
-    background: var(--bg);
+    background: var(--surface-app);
     border-radius: 12px;
     overflow: hidden;
   }
@@ -973,9 +1004,9 @@
     justify-content: space-between;
     gap: 10px;
     padding: 8px 12px;
-    background: color-mix(in srgb, var(--accent) 14%, var(--bg));
-    border-top: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
+    background: color-mix(in srgb, var(--status-info) 14%, var(--surface-shell));
+    border-top: 1px solid var(--stroke-default);
+    border-bottom: 1px solid var(--stroke-default);
   }
 
   .stale-copy {
@@ -987,13 +1018,13 @@
   }
 
   .stale-banner strong {
-    color: var(--fg);
+    color: var(--text-primary);
     font-size: calc(var(--app-font-scale) * 11px);
     font-weight: 600;
   }
 
   .stale-banner span {
-    color: var(--fg-dim);
+    color: var(--text-secondary);
     font-size: calc(var(--app-font-scale) * 10px);
     line-height: 1.35;
   }
@@ -1006,16 +1037,25 @@
 
   .stale-actions button {
     padding: 6px 10px;
-    background: var(--bg-task);
-    border: 1px solid var(--border);
+    background: var(--surface-card);
+    border: 1px solid var(--stroke-default);
     border-radius: 7px;
-    color: var(--fg);
+    color: var(--text-primary);
     font-size: calc(var(--app-font-scale) * 10px);
     cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, color 0.15s;
   }
 
   .stale-actions button:hover {
-    background: var(--bg-task-hover);
+    background: var(--surface-card-hover);
+  }
+
+  .stale-actions button:focus-visible {
+    outline: none;
+    background: var(--surface-card-hover);
+    border-color: var(--action-primary);
+    box-shadow: 0 0 0 1px var(--action-primary);
+    color: var(--text-primary);
   }
 
   .stale-actions button:disabled {
@@ -1025,15 +1065,15 @@
 
   .sync-meta {
     padding: 0 12px 6px;
-    color: var(--fg-dim);
+    color: var(--text-secondary);
     font-size: calc(var(--app-font-scale) * 10px);
     line-height: 1.2;
   }
 
   .context-menu {
     position: fixed;
-    background: var(--bg-header);
-    border: 1px solid var(--border);
+    background: var(--surface-floating);
+    border: 1px solid var(--stroke-default);
     border-radius: 8px;
     padding: 4px 0;
     min-width: 160px;
@@ -1047,14 +1087,22 @@
     padding: 6px 12px;
     background: none;
     border: none;
-    color: var(--fg);
+    color: var(--text-primary);
     font-size: calc(var(--app-font-scale) * 11px);
     text-align: left;
     cursor: pointer;
+    transition: background 0.15s, color 0.15s;
   }
 
   .context-menu button:hover {
-    background: var(--bg-task-hover);
+    background: var(--surface-card-hover);
+  }
+
+  .context-menu button:focus-visible {
+    outline: none;
+    background: var(--surface-card-hover);
+    color: var(--text-primary);
+    box-shadow: inset 0 0 0 1px var(--action-primary);
   }
 
   .menu-item {
@@ -1069,7 +1117,7 @@
 
   .context-menu hr {
     border: none;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--stroke-default);
     margin: 4px 0;
   }
 
@@ -1080,23 +1128,23 @@
     height: 100vh;
     gap: 10px;
     padding: 20px;
-    background: var(--bg);
+    background: var(--surface-app);
     border-radius: 12px;
   }
 
   .startup-error h3 {
-    color: var(--fg);
+    color: var(--text-primary);
     font-size: calc(var(--app-font-scale) * 15px);
   }
 
   .startup-error p {
-    color: var(--fg-dim);
+    color: var(--text-secondary);
     font-size: calc(var(--app-font-scale) * 12px);
     line-height: 1.5;
   }
 
   .startup-error-meta {
-    color: var(--fg);
+    color: var(--text-primary);
     font-size: calc(var(--app-font-scale) * 11px);
   }
 
@@ -1108,16 +1156,25 @@
 
   .startup-error-actions button {
     padding: 8px 12px;
-    background: var(--bg-task);
-    border: 1px solid var(--border);
+    background: var(--surface-card);
+    border: 1px solid var(--stroke-default);
     border-radius: 8px;
-    color: var(--fg);
+    color: var(--text-primary);
     font-size: calc(var(--app-font-scale) * 12px);
     cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, color 0.15s;
   }
 
   .startup-error-actions button:hover {
-    background: var(--bg-task-hover);
+    background: var(--surface-card-hover);
+  }
+
+  .startup-error-actions button:focus-visible {
+    outline: none;
+    background: var(--surface-card-hover);
+    border-color: var(--action-primary);
+    box-shadow: 0 0 0 1px var(--action-primary);
+    color: var(--text-primary);
   }
 
 </style>

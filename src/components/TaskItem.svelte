@@ -24,6 +24,10 @@
   let parentLabel = $derived(task.parentTitle?.trim() || null);
   let visibleTags = $derived(task.tags.slice(0, 2));
   let hiddenTagsCount = $derived(Math.max(0, task.tags.length - visibleTags.length));
+  let projectLabelMode = $derived.by(() => {
+    if (!projectLabel) return null;
+    return projectLabel.length > 16 ? "label" : "chip";
+  });
 
   let taskMeta = $derived.by(() => {
     const parts: string[] = [];
@@ -73,12 +77,12 @@
   <button class="checkbox" class:checked={task.isCompleted} onclick={handleToggle} disabled={pending}>
     {#if task.isCompleted}
       <svg viewBox="0 0 20 20" width="20" height="20">
-        <circle cx="10" cy="10" r="8" fill="var(--checkbox-done)" />
+        <circle cx="10" cy="10" r="8" fill="var(--status-success)" />
         <path d="M6 10l3 3 5-6" stroke="white" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
       </svg>
     {:else}
       <svg viewBox="0 0 20 20" width="20" height="20">
-        <circle cx="10" cy="10" r="8" fill="none" stroke="var(--checkbox)" stroke-width="2" />
+        <circle cx="10" cy="10" r="8" fill="none" stroke="var(--status-info)" stroke-width="2" />
       </svg>
     {/if}
   </button>
@@ -107,8 +111,10 @@
 
     {#if projectLabel || visibleTags.length > 0 || hiddenTagsCount > 0 || taskMeta}
       <div class="meta-row">
-        {#if projectLabel}
+        {#if projectLabel && projectLabelMode === "chip"}
           <span class="project-chip" title={projectLabel}>{projectLabel}</span>
+        {:else if projectLabel}
+          <span class="project-label" title={projectLabel}>{projectLabel}</span>
         {/if}
         {#each visibleTags as tag}
           <span class="tag-chip" title={tag}>#{tag}</span>
@@ -137,7 +143,7 @@
     align-items: flex-start;
     padding: 10px 11px;
     margin: 2px;
-    background: var(--bg-task);
+    background: var(--surface-card);
     border-radius: 8px;
     cursor: pointer;
     transition: background 0.15s;
@@ -149,11 +155,11 @@
   }
 
   .task-row:hover {
-    background: var(--bg-task-hover);
+    background: var(--surface-card-hover);
   }
 
   .task-row.done {
-    background: var(--bg-task-done);
+    background: var(--surface-card-done);
   }
 
   .checkbox {
@@ -164,11 +170,18 @@
     flex-shrink: 0;
     display: flex;
     margin-top: 1px;
-    transition: transform 0.15s;
+    transition: transform 0.15s, box-shadow 0.15s;
   }
 
   .checkbox:hover {
     transform: scale(1.15);
+  }
+
+  .checkbox:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 1px var(--action-primary);
+    border-radius: 999px;
+    transform: scale(1.08);
   }
 
   .checkbox:disabled {
@@ -180,16 +193,16 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
   }
 
   .parent-label {
     display: block;
     min-width: 0;
-    color: color-mix(in srgb, var(--fg-dim) 88%, var(--bg));
-    font-size: calc(var(--app-font-scale) * 9px);
-    line-height: 1.1;
-    font-weight: 450;
+    color: color-mix(in srgb, var(--text-secondary) 88%, var(--surface-shell));
+    font-size: clamp(10px, calc(var(--app-font-scale) * 9px), 11px);
+    line-height: 1.05;
+    font-weight: 400;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -208,8 +221,9 @@
     min-width: 0;
     word-wrap: break-word;
     font-size: calc(var(--app-font-scale) * 12px);
-    line-height: 1.32;
-    font-weight: 520;
+    line-height: 1.28;
+    font-weight: 560;
+    color: var(--text-primary);
   }
 
   .open-link {
@@ -224,10 +238,10 @@
     border: 1px solid transparent;
     border-radius: 6px;
     background: transparent;
-    color: var(--fg-dim);
+    color: var(--text-secondary);
     cursor: pointer;
     opacity: 0.72;
-    transition: color 0.15s, background 0.15s, opacity 0.15s, border-color 0.15s;
+    transition: color 0.15s, background 0.15s, opacity 0.15s, border-color 0.15s, box-shadow 0.15s;
   }
 
   .task-row:hover .open-link,
@@ -237,40 +251,63 @@
 
   .open-link:hover,
   .open-link:focus-visible {
-    background: color-mix(in srgb, var(--bg-task-hover) 82%, transparent);
-    border-color: color-mix(in srgb, var(--border) 80%, transparent);
-    color: var(--fg);
+    background: var(--surface-card-hover);
+    border-color: var(--stroke-default);
+    color: var(--text-primary);
     outline: none;
+  }
+
+  .open-link:focus-visible {
+    opacity: 1;
+    box-shadow: 0 0 0 1px var(--action-primary);
   }
 
   .strikethrough {
     text-decoration: line-through;
-    color: var(--fg-done);
+    color: var(--text-tertiary);
   }
 
   .meta-row {
     display: flex;
     align-items: center;
-    row-gap: 4px;
+    row-gap: 3px;
     column-gap: 6px;
     min-height: calc(var(--app-font-scale) * 10px);
     min-width: 0;
     flex-wrap: wrap;
+    margin-top: 1px;
   }
 
   .project-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     flex: 0 1 16ch;
     max-width: 16ch;
-    padding: 2px 7px;
+    min-height: calc(var(--app-font-scale) * 18px);
+    padding: 2px 8px;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--accent) 12%, var(--bg));
-    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border));
-    color: color-mix(in srgb, var(--fg) 82%, var(--accent));
-    font-size: calc(var(--app-font-scale) * 9px);
-    line-height: 1.15;
+    background: color-mix(in srgb, var(--status-info) 12%, var(--surface-shell));
+    border: 1px solid color-mix(in srgb, var(--status-info) 18%, var(--stroke-default));
+    color: color-mix(in srgb, var(--text-primary) 82%, var(--status-info));
+    font-size: clamp(10px, calc(var(--app-font-scale) * 10px), 12px);
+    line-height: 1;
+    text-align: center;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    box-sizing: border-box;
+  }
+
+  .project-label {
+    flex: 1 1 100%;
+    order: -1;
+    min-width: 0;
+    color: color-mix(in srgb, var(--text-primary) 68%, var(--text-secondary));
+    font-size: clamp(10px, calc(var(--app-font-scale) * 10px), 12px);
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .tag-chip,
@@ -279,9 +316,9 @@
     max-width: 12ch;
     padding: 2px 6px;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--fg-dim) 12%, transparent);
-    color: var(--fg-dim);
-    font-size: calc(var(--app-font-scale) * 9px);
+    background: color-mix(in srgb, var(--text-secondary) 10%, var(--surface-card));
+    color: var(--text-secondary);
+    font-size: clamp(10px, calc(var(--app-font-scale) * 9px), 11px);
     line-height: 1.15;
     white-space: nowrap;
     overflow: hidden;
@@ -289,13 +326,13 @@
   }
 
   .tag-chip {
-    border: 1px solid color-mix(in srgb, var(--fg-dim) 12%, var(--border));
+    border: 1px solid color-mix(in srgb, var(--text-secondary) 12%, var(--stroke-default));
   }
 
   .tag-more {
     flex: 0 0 auto;
     max-width: none;
-    color: color-mix(in srgb, var(--fg) 70%, var(--fg-dim));
+    color: color-mix(in srgb, var(--text-primary) 70%, var(--text-secondary));
   }
 
   .meta-copy {
@@ -308,9 +345,9 @@
 
   .meta-label {
     min-width: 0;
-    color: var(--fg-dim);
-    font-size: calc(var(--app-font-scale) * 10px);
-    line-height: 1.2;
+    color: var(--text-secondary);
+    font-size: clamp(10px, calc(var(--app-font-scale) * 10px), 12px);
+    line-height: 1.15;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -321,33 +358,33 @@
     width: 18px;
     height: 6px;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--fg-dim) 24%, transparent);
+    background: color-mix(in srgb, var(--text-secondary) 20%, var(--surface-card));
     border: 1px solid transparent;
   }
 
   .meta-marker-low {
-    background: color-mix(in srgb, #2bb673 72%, transparent);
+    background: color-mix(in srgb, var(--priority-low) 72%, var(--surface-card));
   }
 
   .meta-marker-medium {
-    background: color-mix(in srgb, #d8a218 72%, transparent);
+    background: color-mix(in srgb, var(--priority-medium) 72%, var(--surface-card));
   }
 
   .meta-marker-high {
-    background: color-mix(in srgb, #df5b66 76%, transparent);
+    background: color-mix(in srgb, var(--priority-high) 76%, var(--surface-card));
   }
 
   .meta-marker-hold {
     background: transparent;
-    border-color: color-mix(in srgb, var(--fg-dim) 55%, transparent);
+    border-color: color-mix(in srgb, var(--priority-hold) 55%, transparent);
   }
 
   .meta-marker-done {
-    background: color-mix(in srgb, var(--checkbox-done) 70%, transparent);
+    background: color-mix(in srgb, var(--priority-complete) 70%, var(--surface-card));
   }
 
   .meta-marker-neutral {
-    background: color-mix(in srgb, var(--fg-dim) 42%, transparent);
+    background: color-mix(in srgb, var(--text-secondary) 38%, var(--surface-card));
   }
 
   .task-row.done .project-chip,
@@ -368,6 +405,10 @@
     .project-chip,
     .parent-label {
       max-width: 13ch;
+    }
+
+    .project-label {
+      font-size: calc(var(--app-font-scale) * 9px);
     }
 
     .tag-chip {

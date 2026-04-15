@@ -60,7 +60,7 @@
     justify-content: center;
     gap: 8px;
     text-align: center;
-    color: var(--fg-dim);
+    color: var(--text-secondary);
     font-size: calc(var(--app-font-scale) * 12px);
     padding: 30px 0;
   }

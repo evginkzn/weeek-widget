@@ -1,57 +1,120 @@
-// src/lib/theme.ts
-export const themes = {
+type ThemeTokenMap = Record<string, string>;
+export type ThemeName = "dark" | "light";
+
+const semanticThemes = {
   dark: {
-    "--bg": "#1e1e2e",
-    "--bg-header": "#181825",
-    "--bg-task": "#313244",
-    "--bg-task-hover": "#45475a",
-    "--bg-task-done": "#28283a",
-    "--fg": "#cdd6f4",
-    "--fg-dim": "#6c7086",
-    "--fg-header": "#89b4fa",
-    "--fg-done": "#585b70",
-    "--accent": "#89b4fa",
-    "--accent-green": "#a6e3a1",
-    "--accent-red": "#f38ba8",
-    "--border": "#45475a",
-    "--checkbox": "#89b4fa",
-    "--checkbox-done": "#a6e3a1",
+    "--surface-app": "#1e1e2e",
+    "--surface-shell": "#1e1e2e",
+    "--surface-header": "#171726",
+    "--surface-card": "#2d3040",
+    "--surface-card-hover": "#3b3f55",
+    "--surface-card-done": "#252838",
+    "--surface-floating": "#171726",
+    "--surface-scrim": "rgba(0, 0, 0, 0.38)",
+    "--text-primary": "#e1e5f6",
+    "--text-secondary": "#b0b6cb",
+    "--text-tertiary": "#9097b2",
+    "--text-accent": "#89b4fa",
+    "--text-inverse": "#ffffff",
+    "--text-on-accent": "#1e1e2e",
+    "--stroke-subtle": "#313244",
+    "--stroke-default": "#4b4f64",
+    "--stroke-strong": "#7e849f",
+    "--priority-low": "#a6e3a1",
+    "--priority-medium": "#f9e2af",
+    "--priority-high": "#f38ba8",
+    "--priority-hold": "#b0b6cb",
+    "--priority-complete": "#a6e3a1",
+    "--status-info": "#89b4fa",
+    "--status-success": "#a6e3a1",
+    "--status-danger": "#f38ba8",
+    "--status-warning": "#f9e2af",
+    "--status-neutral": "#6c7086",
+    "--action-primary": "#89b4fa",
+    "--action-primary-hover": "#74a8f7",
+    "--action-on-primary": "#1e1e2e",
   },
   light: {
-    "--bg": "#eff1f5",
-    "--bg-header": "#e6e9ef",
-    "--bg-task": "#ffffff",
-    "--bg-task-hover": "#dce0e8",
-    "--bg-task-done": "#f0f0f5",
-    "--fg": "#4c4f69",
-    "--fg-dim": "#9ca0b0",
-    "--fg-header": "#1e66f5",
-    "--fg-done": "#9ca0b0",
-    "--accent": "#1e66f5",
-    "--accent-green": "#40a02b",
-    "--accent-red": "#d20f39",
-    "--border": "#ccd0da",
-    "--checkbox": "#1e66f5",
-    "--checkbox-done": "#40a02b",
+    "--surface-app": "#f4f7fc",
+    "--surface-shell": "#ffffff",
+    "--surface-header": "#e8eef8",
+    "--surface-card": "#ffffff",
+    "--surface-card-hover": "#edf3fb",
+    "--surface-card-done": "#f1f5fb",
+    "--surface-floating": "#ffffff",
+    "--surface-scrim": "rgba(15, 23, 42, 0.18)",
+    "--text-primary": "#1e2b44",
+    "--text-secondary": "#495770",
+    "--text-tertiary": "#71809a",
+    "--text-accent": "#1f5ccf",
+    "--text-inverse": "#ffffff",
+    "--text-on-accent": "#ffffff",
+    "--stroke-subtle": "#dde4ef",
+    "--stroke-default": "#cbd5e3",
+    "--stroke-strong": "#b3bfd3",
+    "--priority-low": "#2f8e46",
+    "--priority-medium": "#c77700",
+    "--priority-high": "#c12852",
+    "--priority-hold": "#71809a",
+    "--priority-complete": "#2f8e46",
+    "--status-info": "#1f5ccf",
+    "--status-success": "#2f8e46",
+    "--status-danger": "#c12852",
+    "--status-warning": "#c77700",
+    "--status-neutral": "#71809a",
+    "--action-primary": "#1f5ccf",
+    "--action-primary-hover": "#194fb8",
+    "--action-on-primary": "#ffffff",
   },
-} as const;
+} as const satisfies Record<ThemeName, ThemeTokenMap>;
 
-export type ThemeName = keyof typeof themes;
+const legacyAliases: ThemeTokenMap = {
+  "--bg": "var(--surface-app)",
+  "--bg-header": "var(--surface-header)",
+  "--bg-task": "var(--surface-card)",
+  "--bg-task-hover": "var(--surface-card-hover)",
+  "--bg-task-done": "var(--surface-card-done)",
+  "--fg": "var(--text-primary)",
+  "--fg-dim": "var(--text-secondary)",
+  "--fg-header": "var(--text-accent)",
+  "--fg-done": "var(--text-tertiary)",
+  "--accent": "var(--status-info)",
+  "--accent-green": "var(--status-success)",
+  "--accent-red": "var(--status-danger)",
+  "--border": "var(--stroke-default)",
+  "--checkbox": "var(--status-info)",
+  "--checkbox-done": "var(--status-success)",
+};
+
+const opacityAffectingTokens = new Set([
+  "--surface-app",
+  "--surface-header",
+]);
+
+export const themes = semanticThemes;
 
 export function applyTheme(name: ThemeName, opacity?: number) {
-  const vars = themes[name];
+  const vars = semanticThemes[name];
+
   for (const [key, value] of Object.entries(vars)) {
-    if (opacity != null && key.startsWith("--bg")) {
-      document.documentElement.style.setProperty(key, hexToRgba(value, opacity / 100));
-    } else {
-      document.documentElement.style.setProperty(key, value);
-    }
+    const nextValue = opacity != null && opacityAffectingTokens.has(key)
+      ? hexToRgba(value, opacity / 100)
+      : value;
+    document.documentElement.style.setProperty(key, nextValue);
+  }
+
+  for (const [legacyKey, semanticVar] of Object.entries(legacyAliases)) {
+    document.documentElement.style.setProperty(legacyKey, semanticVar);
   }
 }
 
-function hexToRgba(hex: string, alpha: number): string {
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
+function hexToRgba(value: string, alpha: number): string {
+  if (!value.startsWith("#") || value.length !== 7) {
+    return value;
+  }
+
+  const r = Number.parseInt(value.slice(1, 3), 16);
+  const g = Number.parseInt(value.slice(3, 5), 16);
+  const b = Number.parseInt(value.slice(5, 7), 16);
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }

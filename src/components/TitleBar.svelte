@@ -98,7 +98,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    background: var(--bg-header);
+    background: var(--surface-header);
     padding: 8px 12px;
     cursor: grab;
   }
@@ -111,13 +111,13 @@
 
   .icon {
     display: inline-flex;
-    color: var(--fg-header);
+    color: var(--text-accent);
   }
 
   .text {
     font-size: calc(var(--app-font-scale) * 12px);
     font-weight: 600;
-    color: var(--fg-header);
+    color: var(--text-accent);
   }
 
   .controls {
@@ -129,22 +129,35 @@
   button {
     background: none;
     border: none;
-    color: var(--fg-dim);
+    color: var(--text-secondary);
     font-size: calc(var(--app-font-scale) * 11px);
     padding: 4px 6px;
     cursor: pointer;
     border-radius: 4px;
-    transition: background 0.15s;
+    transition: background 0.15s, color 0.15s, box-shadow 0.15s;
   }
 
   button:hover {
-    background: var(--bg-task);
-    color: var(--fg);
+    background: var(--surface-card);
+    color: var(--text-primary);
+  }
+
+  button:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 1px var(--action-primary);
+    background: var(--surface-card);
+    color: var(--text-primary);
   }
 
   .close:hover {
-    background: var(--accent-red);
-    color: white;
+    background: var(--status-danger);
+    color: var(--text-inverse);
+  }
+
+  .close:focus-visible {
+    background: var(--status-danger);
+    color: var(--text-inverse);
+    box-shadow: 0 0 0 1px var(--text-inverse), 0 0 0 3px color-mix(in srgb, var(--status-danger) 45%, transparent);
   }
 
   button:disabled {
@@ -173,8 +186,8 @@
     top: 100%;
     right: 0;
     margin-top: 6px;
-    background: var(--bg-header);
-    border: 1px solid var(--border);
+    background: var(--surface-floating);
+    border: 1px solid var(--stroke-default);
     border-radius: 8px;
     padding: 8px 12px;
     display: flex;
@@ -187,13 +200,19 @@
 
   .opacity-popup input[type="range"] {
     width: 100px;
-    accent-color: var(--accent);
+    accent-color: var(--action-primary);
     cursor: pointer;
+  }
+
+  .opacity-popup input[type="range"]:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 1px var(--action-primary);
+    border-radius: 999px;
   }
 
   .opacity-value {
     font-size: calc(var(--app-font-scale) * 10px);
-    color: var(--fg-dim);
+    color: var(--text-secondary);
     min-width: 32px;
     text-align: right;
   }
