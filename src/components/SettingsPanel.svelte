@@ -1,7 +1,17 @@
 <script lang="ts">
   import Icon from "./icons/Icon.svelte";
 
-  const DEFAULT_FONT_SIZE = 12;
+  const MIN_WINDOW_WIDTH = 280;
+  const MAX_WINDOW_WIDTH = 1200;
+  const WIDTH_STEP = 20;
+  const UI_SCALE_PRESETS = [
+    { label: "Compact", value: 10 },
+    { label: "Small", value: 11 },
+    { label: "Default", value: 12 },
+    { label: "Comfort", value: 13 },
+    { label: "Large", value: 14 },
+    { label: "Wide", value: 16 },
+  ];
 
   interface Props {
     isOpen: boolean;
@@ -90,14 +100,28 @@
   }
 
   function handleWidthInput(event: Event) {
-    onWidthChange(Number((event.target as HTMLInputElement).value));
+    const input = event.target as HTMLInputElement;
+    if (input.value === "") return;
+
+    const value = Number(input.value);
+    if (Number.isFinite(value)) {
+      onWidthChange(value);
+    }
   }
 
-  function handleFontSizeInput(event: Event) {
-    onFontSizeChange(Number((event.target as HTMLInputElement).value));
+  function adjustWidth(delta: number) {
+    onWidthChange(windowWidth + delta);
   }
 
-  let uiScaleLabel = $derived(`${Math.round((fontSize / DEFAULT_FONT_SIZE) * 100)}%`);
+  function handleFontSizePreset(value: number) {
+    onFontSizeChange(value);
+  }
+
+  let activeUiScaleValue = $derived(
+    UI_SCALE_PRESETS.reduce((closest, preset) => (
+      Math.abs(preset.value - fontSize) < Math.abs(closest.value - fontSize) ? preset : closest
+    ), UI_SCALE_PRESETS[0]).value
+  );
 </script>
 
 {#if isOpen}
@@ -169,30 +193,38 @@
         </div>
         <div class="settings-row">
           <span>Window width</span>
-          <div class="settings-slider">
+          <div class="settings-stepper">
+            <button type="button" onclick={() => adjustWidth(-WIDTH_STEP)} aria-label="Decrease window width">
+              -
+            </button>
             <input
-              type="range"
-              min="280"
-              max="640"
-              step="20"
+              type="number"
+              min={MIN_WINDOW_WIDTH}
+              max={MAX_WINDOW_WIDTH}
+              step={WIDTH_STEP}
               value={windowWidth}
               oninput={handleWidthInput}
+              aria-label="Window width in pixels"
             />
-            <span>{windowWidth}px</span>
+            <span>px</span>
+            <button type="button" onclick={() => adjustWidth(WIDTH_STEP)} aria-label="Increase window width">
+              +
+            </button>
           </div>
         </div>
         <div class="settings-row">
           <span>UI scale</span>
-          <div class="settings-slider">
-            <input
-              type="range"
-              min="10"
-              max="20"
-              step="1"
-              value={fontSize}
-              oninput={handleFontSizeInput}
-            />
-            <span>{uiScaleLabel}</span>
+          <div class="settings-presets">
+            {#each UI_SCALE_PRESETS as preset}
+              <button
+                type="button"
+                class:selected={activeUiScaleValue === preset.value}
+                onclick={() => handleFontSizePreset(preset.value)}
+              >
+                <span>{preset.label}</span>
+                <small>{preset.value}px</small>
+              </button>
+            {/each}
           </div>
         </div>
       </div>
@@ -515,6 +547,42 @@
     min-width: 150px;
   }
 
+  .settings-stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+  }
+
+  .settings-stepper button {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 8px;
+  }
+
+  .settings-stepper input[type="number"] {
+    width: 78px;
+    padding: 6px 8px;
+    background: var(--surface-card);
+    color: var(--text-primary);
+    border: 1px solid var(--stroke-default);
+    border-radius: 8px;
+    font-family: "Consolas", monospace;
+    font-size: clamp(11px, calc(var(--app-font-scale) * 11px), 13px);
+    text-align: right;
+    outline: none;
+  }
+
+  .settings-stepper input[type="number"]:focus {
+    border-color: var(--action-primary);
+  }
+
+  .settings-stepper span {
+    color: var(--text-secondary);
+    font-size: clamp(10px, calc(var(--app-font-scale) * 10px), 12px);
+  }
+
   .settings-slider input[type="range"] {
     flex: 1;
     accent-color: var(--action-primary);
@@ -531,6 +599,40 @@
     font-size: clamp(10px, calc(var(--app-font-scale) * 10px), 12px);
     min-width: 34px;
     text-align: right;
+  }
+
+  .settings-presets {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-left: auto;
+  }
+
+  .settings-presets button {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 72px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    line-height: 1.1;
+  }
+
+  .settings-presets button small {
+    color: var(--text-secondary);
+    font-size: clamp(9px, calc(var(--app-font-scale) * 9px), 11px);
+  }
+
+  .settings-presets button.selected {
+    background: color-mix(in srgb, var(--action-primary) 14%, var(--surface-card));
+    border-color: color-mix(in srgb, var(--action-primary) 34%, var(--stroke-default));
+    color: var(--text-primary);
+  }
+
+  .settings-presets button.selected small {
+    color: var(--text-secondary);
   }
 
   .diagnostics-row,

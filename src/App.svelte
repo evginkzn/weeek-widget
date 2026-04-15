@@ -75,6 +75,8 @@
   const FONT_SCALE_BASELINE = 11;
   const MIN_FONT_SIZE = 10;
   const MAX_FONT_SIZE = 20;
+  const MIN_WINDOW_WIDTH = 280;
+  const MAX_WINDOW_WIDTH = 1200;
   const MIN_VISIBLE_EDGE = 48;
   const STALE_BANNER_HEIGHT = 88;
   const WINDOWS_HIDDEN_COORDINATE = -32000;
@@ -228,6 +230,10 @@
 
   function normalizeFontSize(fontSize: number) {
     return Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, fontSize));
+  }
+
+  function normalizeWindowWidth(width: number) {
+    return Math.round(Math.min(MAX_WINDOW_WIDTH, Math.max(MIN_WINDOW_WIDTH, width)));
   }
 
   function resetTokenFeedback() {
@@ -706,7 +712,7 @@
 
   async function handleWidthChange(value: number) {
     if (!config) return;
-    config.width = value;
+    config.width = normalizeWindowWidth(value);
     scheduleAppearanceSave();
     await syncWindowSize({ includeSyncMeta: lastSuccessfulSyncAt !== null });
   }
