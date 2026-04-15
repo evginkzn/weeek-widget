@@ -3,6 +3,8 @@ export interface Task {
   title: string;
   isCompleted: boolean;
   priority: number | null;
+  projectId: number | null;
+  parentId: number | null;
   projectName: string | null;
   parentTitle: string | null;
   tags: string[];

@@ -16,6 +16,14 @@ export type WorkspaceInfoResult =
   | { ok: true; workspaceId: number }
   | { ok: false; reason: TasksLoadFailureReason; status?: number; message: string };
 
+export type ProjectsLookupResult =
+  | { ok: true; projects: Map<number, string> }
+  | { ok: false; reason: TasksLoadFailureReason; status?: number; message: string };
+
+export type TaskTitleResult =
+  | { ok: true; id: number; title: string }
+  | { ok: false; reason: TasksLoadFailureReason; status?: number; message: string };
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object";
 }
@@ -113,54 +121,7 @@ function normalizePriorityLabel(priority: number | null, source: Record<string, 
   return null;
 }
 
-function parseTask(value: unknown): Task | null {
-  if (!isRecord(value)) return null;
-
-  const id = readNumber(value, [["id"], ["taskId"], ["task_id"]]);
-  const title = readString(value, [["title"], ["name"], ["text"]]);
-  const isCompleted = readBoolean(value, [["isCompleted"], ["is_completed"], ["completed"]]);
-
-  if (id == null || title == null || isCompleted == null) {
-    return null;
-  }
-
-  const priority = readNumber(value, [
-    ["priority"],
-    ["priority", "id"],
-    ["priority", "level"],
-    ["priority_level"],
-  ]);
-
-  return {
-    id,
-    title,
-    isCompleted,
-    priority,
-    projectName: readString(value, [
-      ["projectName"],
-      ["project_name"],
-      ["project", "name"],
-      ["project", "title"],
-      ["project", "label"],
-    ]),
-    parentTitle: readString(value, [
-      ["parentTitle"],
-      ["parent_title"],
-      ["parent", "title"],
-      ["parent", "name"],
-      ["parentTask", "title"],
-      ["parent_task", "title"],
-    ]),
-    tags: readTags(value, [
-      ["tags"],
-      ["labels"],
-      ["tag_list"],
-    ]),
-    priorityLabel: normalizePriorityLabel(priority, value),
-  };
-}
-
-function buildTasksLoadError(status: number): TasksLoadResult {
+function buildApiFailure(status: number): { ok: false; reason: TasksLoadFailureReason; status?: number; message: string } {
   if (status === 401 || status === 403) {
     return {
       ok: false,
@@ -187,6 +148,63 @@ function buildTasksLoadError(status: number): TasksLoadResult {
   };
 }
 
+function parseTask(value: unknown): Task | null {
+  if (!isRecord(value)) return null;
+
+  const id = readNumber(value, [["id"], ["taskId"], ["task_id"]]);
+  const title = readString(value, [["title"], ["name"], ["text"]]);
+  const isCompleted = readBoolean(value, [["isCompleted"], ["is_completed"], ["completed"]]);
+
+  if (id == null || title == null || isCompleted == null) {
+    return null;
+  }
+
+  const priority = readNumber(value, [
+    ["priority"],
+    ["priority", "id"],
+    ["priority", "level"],
+    ["priority_level"],
+  ]);
+  const projectId = readNumber(value, [
+    ["projectId"],
+    ["project_id"],
+  ]);
+  const parentId = readNumber(value, [
+    ["parentId"],
+    ["parent_id"],
+  ]);
+
+  return {
+    id,
+    title,
+    isCompleted,
+    priority,
+    projectId,
+    parentId,
+    projectName: readString(value, [
+      ["projectName"],
+      ["project_name"],
+      ["project", "name"],
+      ["project", "title"],
+      ["project", "label"],
+    ]),
+    parentTitle: readString(value, [
+      ["parentTitle"],
+      ["parent_title"],
+      ["parent", "title"],
+      ["parent", "name"],
+      ["parentTask", "title"],
+      ["parent_task", "title"],
+    ]),
+    tags: readTags(value, [
+      ["tags"],
+      ["labels"],
+      ["tag_list"],
+    ]),
+    priorityLabel: normalizePriorityLabel(priority, value),
+  };
+}
+
 export function createApi(token: string) {
   const headers = {
     Authorization: `Bearer ${token}`,
@@ -202,7 +220,7 @@ export function createApi(token: string) {
         headers,
         signal: AbortSignal.timeout(10000),
       });
-      if (!resp.ok) return buildTasksLoadError(resp.status);
+      if (!resp.ok) return buildApiFailure(resp.status);
       let data: unknown;
       try {
         data = await resp.json();
@@ -308,7 +326,7 @@ export function createApi(token: string) {
         };
       }
 
-      return buildTasksLoadError(resp.status);
+      return buildApiFailure(resp.status);
     } catch (error) {
       const isTimeout = error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError");
       return {
@@ -327,7 +345,7 @@ export function createApi(token: string) {
         headers,
         signal: AbortSignal.timeout(10000),
       });
-      if (!resp.ok) return buildTasksLoadError(resp.status);
+      if (!resp.ok) return buildApiFailure(resp.status);
 
       let data: unknown;
       try {
@@ -370,5 +388,105 @@ export function createApi(token: string) {
     }
   }
 
-  return { getTodayTasks, completeTask, uncompleteTask, testConnection, getWorkspaceInfo };
+  async function getProjects(): Promise<ProjectsLookupResult> {
+    try {
+      const resp = await fetch(`${API_BASE}/tm/projects?perPage=500`, {
+        headers,
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!resp.ok) return buildApiFailure(resp.status);
+
+      let data: unknown;
+      try {
+        data = await resp.json();
+      } catch {
+        return {
+          ok: false,
+          reason: "invalid-data",
+          message: "The Weeek API returned invalid JSON.",
+        };
+      }
+
+      if (!isRecord(data) || data.success !== true || !Array.isArray(data.projects)) {
+        return {
+          ok: false,
+          reason: "invalid-data",
+          message: "The Weeek API returned an unexpected projects payload.",
+        };
+      }
+
+      const projects = new Map<number, string>();
+      for (const item of data.projects) {
+        if (!isRecord(item)) continue;
+        const id = readNumber(item, [["id"]]);
+        const title = readString(item, [["title"], ["name"]]);
+        if (id != null && title) {
+          projects.set(id, title);
+        }
+      }
+
+      return { ok: true, projects };
+    } catch (error) {
+      const isTimeout = error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError");
+      return {
+        ok: false,
+        reason: "network",
+        message: isTimeout
+          ? "The request to the Weeek API timed out."
+          : "The network request to the Weeek API failed.",
+      };
+    }
+  }
+
+  async function getTaskTitle(taskId: number): Promise<TaskTitleResult> {
+    try {
+      const resp = await fetch(`${API_BASE}/tm/tasks/${taskId}`, {
+        headers,
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!resp.ok) return buildApiFailure(resp.status);
+
+      let data: unknown;
+      try {
+        data = await resp.json();
+      } catch {
+        return {
+          ok: false,
+          reason: "invalid-data",
+          message: "The Weeek API returned invalid JSON.",
+        };
+      }
+
+      if (!isRecord(data) || data.success !== true || !isRecord(data.task)) {
+        return {
+          ok: false,
+          reason: "invalid-data",
+          message: "The Weeek API returned an unexpected task payload.",
+        };
+      }
+
+      const id = readNumber(data.task, [["id"]]);
+      const title = readString(data.task, [["title"], ["name"]]);
+      if (id == null || title == null) {
+        return {
+          ok: false,
+          reason: "invalid-data",
+          message: "The Weeek API task payload is missing id or title.",
+        };
+      }
+
+      return { ok: true, id, title };
+    } catch (error) {
+      const isTimeout = error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError");
+      return {
+        ok: false,
+        reason: "network",
+        message: isTimeout
+          ? "The request to the Weeek API timed out."
+          : "The network request to the Weeek API failed.",
+      };
+    }
+  }
+
+  return { getTodayTasks, completeTask, uncompleteTask, testConnection, getWorkspaceInfo, getProjects, getTaskTitle };
 }

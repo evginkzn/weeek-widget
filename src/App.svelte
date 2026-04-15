@@ -66,6 +66,8 @@
   let refreshInFlight = false;
   let lastAppliedWindowSize: string | null = null;
   const deferredHideTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  const projectNameCache = new Map<number, string>();
+  const parentTitleCache = new Map<number, string>();
   const DEFERRED_HIDE_MS = 220;
   const DEFAULT_WINDOW_HEIGHT = 600;
   const MIN_VISIBLE_EDGE = 48;
@@ -241,6 +243,50 @@
 
     workspaceId = null;
     console.error("loadWorkspaceInfo failed:", result.message);
+  }
+
+  async function hydrateTaskContext(api: ReturnType<typeof createApi>, sourceTasks: Task[]): Promise<Task[]> {
+    const tasksWithContext = sourceTasks.map((task) => ({ ...task }));
+
+    const missingProjectIds = [...new Set(
+      tasksWithContext
+        .filter((task) => !task.projectName && task.projectId != null && !projectNameCache.has(task.projectId))
+        .map((task) => task.projectId!)
+    )];
+
+    if (missingProjectIds.length > 0) {
+      const projectsResult = await api.getProjects();
+      if (projectsResult.ok) {
+        for (const [id, title] of projectsResult.projects) {
+          projectNameCache.set(id, title);
+        }
+      } else {
+        console.error("getProjects failed:", projectsResult.message);
+      }
+    }
+
+    const missingParentIds = [...new Set(
+      tasksWithContext
+        .filter((task) => !task.parentTitle && task.parentId != null && !parentTitleCache.has(task.parentId))
+        .map((task) => task.parentId!)
+    )];
+
+    if (missingParentIds.length > 0) {
+      const parentResults = await Promise.all(missingParentIds.map((parentId) => api.getTaskTitle(parentId)));
+      for (const result of parentResults) {
+        if (result.ok) {
+          parentTitleCache.set(result.id, result.title);
+        } else {
+          console.error("getTaskTitle failed:", result.message);
+        }
+      }
+    }
+
+    return tasksWithContext.map((task) => ({
+      ...task,
+      projectName: task.projectName ?? (task.projectId != null ? (projectNameCache.get(task.projectId) ?? null) : null),
+      parentTitle: task.parentTitle ?? (task.parentId != null ? (parentTitleCache.get(task.parentId) ?? null) : null),
+    }));
   }
 
   function describeTokenCheckResult(result: ConnectionTestResult): { kind: "success" | "error"; message: string } {
@@ -538,7 +584,8 @@
         return false;
       }
 
-      replaceTasks(result.tasks);
+      const hydratedTasks = await hydrateTaskContext(api, result.tasks);
+      replaceTasks(hydratedTasks);
       screenState = createReadyScreenState();
       const nextSuccessfulSyncAt = new Date();
       const resized = await syncWindowSize({ includeSyncMeta: true });
