@@ -98,9 +98,11 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    background: var(--surface-header);
+    gap: 12px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--surface-header) 92%, var(--surface-shell)) 0%, var(--surface-header) 100%);
     padding: 8px 12px;
     cursor: grab;
+    border-bottom: 1px solid var(--stroke-default);
   }
 
   .title {
@@ -123,35 +125,42 @@
   .controls {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 4px;
   }
 
   button {
-    background: none;
-    border: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    min-height: 28px;
+    padding: 4px 7px;
+    background: var(--surface-card);
+    border: 1px solid var(--stroke-default);
+    border-radius: 8px;
     color: var(--text-secondary);
     font-size: calc(var(--app-font-scale) * 11px);
-    padding: 4px 6px;
     cursor: pointer;
-    border-radius: 4px;
-    transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+    transition: background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s;
   }
 
   button:hover {
-    background: var(--surface-card);
+    background: var(--surface-card-hover);
     color: var(--text-primary);
+    border-color: color-mix(in srgb, var(--action-primary) 20%, var(--stroke-default));
   }
 
   button:focus-visible {
     outline: none;
     box-shadow: 0 0 0 1px var(--action-primary);
-    background: var(--surface-card);
+    background: var(--surface-card-hover);
     color: var(--text-primary);
   }
 
   .close:hover {
     background: var(--status-danger);
     color: var(--text-inverse);
+    border-color: color-mix(in srgb, var(--status-danger) 55%, var(--stroke-default));
   }
 
   .close:focus-visible {
@@ -186,20 +195,20 @@
     top: 100%;
     right: 0;
     margin-top: 6px;
-    background: var(--surface-floating);
-    border: 1px solid var(--stroke-default);
-    border-radius: 8px;
-    padding: 8px 12px;
+    background: color-mix(in srgb, var(--surface-floating) 96%, var(--surface-shell));
+    border: 1px solid color-mix(in srgb, var(--stroke-default) 92%, var(--surface-app));
+    border-radius: 10px;
+    padding: 10px 12px;
     display: flex;
     align-items: center;
     gap: 8px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 14px 28px rgba(15, 23, 42, 0.14);
     z-index: 200;
     white-space: nowrap;
   }
 
   .opacity-popup input[type="range"] {
-    width: 100px;
+    width: 110px;
     accent-color: var(--action-primary);
     cursor: pointer;
   }
@@ -212,8 +221,8 @@
 
   .opacity-value {
     font-size: calc(var(--app-font-scale) * 10px);
-    color: var(--text-secondary);
-    min-width: 32px;
+    color: var(--text-primary);
+    min-width: 34px;
     text-align: right;
   }
 

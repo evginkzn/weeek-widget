@@ -1000,7 +1000,9 @@
     height: 100%;
     position: relative;
     background: var(--surface-app);
+    border: 1px solid color-mix(in srgb, var(--stroke-default) 88%, transparent);
     border-radius: 12px;
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--text-primary) 10%, transparent);
     overflow: hidden;
   }
 
@@ -1010,9 +1012,9 @@
     justify-content: space-between;
     gap: 10px;
     padding: 8px 12px;
-    background: color-mix(in srgb, var(--status-info) 14%, var(--surface-shell));
-    border-top: 1px solid var(--stroke-default);
-    border-bottom: 1px solid var(--stroke-default);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--status-info) 12%, var(--surface-card)) 0%, color-mix(in srgb, var(--status-info) 9%, var(--surface-shell)) 100%);
+    border-top: 1px solid color-mix(in srgb, var(--status-info) 18%, var(--stroke-default));
+    border-bottom: 1px solid color-mix(in srgb, var(--status-info) 18%, var(--stroke-default));
   }
 
   .stale-copy {
@@ -1078,12 +1080,12 @@
 
   .context-menu {
     position: fixed;
-    background: var(--surface-floating);
-    border: 1px solid var(--stroke-default);
-    border-radius: 8px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--surface-floating) 96%, var(--surface-app)) 0%, var(--surface-floating) 100%);
+    border: 1px solid color-mix(in srgb, var(--stroke-default) 92%, var(--surface-app));
+    border-radius: 10px;
     padding: 4px 0;
     min-width: 160px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 16px 34px rgba(15, 23, 42, 0.16);
     z-index: 100;
   }
 
@@ -1134,7 +1136,8 @@
     height: 100vh;
     gap: 10px;
     padding: 20px;
-    background: var(--surface-app);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--surface-card) 94%, var(--surface-app)) 0%, var(--surface-app) 100%);
+    border: 1px solid color-mix(in srgb, var(--stroke-default) 88%, transparent);
     border-radius: 12px;
   }
 

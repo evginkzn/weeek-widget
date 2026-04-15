@@ -325,10 +325,11 @@
     gap: 14px;
     padding: 16px;
     overflow: auto;
-    background: var(--surface-floating);
-    border: 1px solid var(--stroke-default);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--surface-floating) 96%, var(--surface-app)) 0%, var(--surface-floating) 100%);
+    border: 1px solid color-mix(in srgb, var(--stroke-default) 92%, var(--surface-app));
     border-radius: 12px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 18px 42px rgba(15, 23, 42, 0.14);
+    backdrop-filter: blur(10px);
   }
 
   .settings-header {
@@ -341,6 +342,7 @@
   .settings-header h3 {
     color: var(--text-primary);
     font-size: calc(var(--app-font-scale) * 14px);
+    letter-spacing: 0.01em;
   }
 
   .settings-header p {
@@ -355,7 +357,7 @@
     align-items: center;
     justify-content: center;
     padding: 4px 8px;
-    background: none;
+    background: var(--surface-card);
     border: 1px solid var(--stroke-default);
     border-radius: 8px;
     color: var(--text-secondary);
@@ -366,6 +368,7 @@
   .settings-close:hover {
     background: var(--surface-card-hover);
     color: var(--text-primary);
+    border-color: color-mix(in srgb, var(--action-primary) 20%, var(--stroke-default));
   }
 
   .settings-close:focus-visible {
@@ -385,9 +388,10 @@
     flex-direction: column;
     gap: 10px;
     padding: 12px;
-    background: color-mix(in srgb, var(--surface-card) 92%, var(--surface-app));
-    border: 1px solid var(--stroke-default);
+    background: color-mix(in srgb, var(--surface-card) 96%, var(--surface-app));
+    border: 1px solid color-mix(in srgb, var(--stroke-default) 92%, var(--surface-app));
     border-radius: 10px;
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-inverse) 40%, transparent);
   }
 
   .settings-section-title {
@@ -530,6 +534,7 @@
 
   .settings-row button:hover {
     background: var(--surface-card-hover);
+    border-color: color-mix(in srgb, var(--action-primary) 20%, var(--stroke-default));
   }
 
   .settings-row button:focus-visible {
@@ -545,6 +550,10 @@
     align-items: center;
     gap: 8px;
     min-width: 150px;
+    padding: 6px 8px;
+    background: color-mix(in srgb, var(--surface-card) 96%, var(--surface-app));
+    border: 1px solid var(--stroke-default);
+    border-radius: 8px;
   }
 
   .settings-stepper {
@@ -626,9 +635,10 @@
   }
 
   .settings-presets button.selected {
-    background: color-mix(in srgb, var(--action-primary) 14%, var(--surface-card));
-    border-color: color-mix(in srgb, var(--action-primary) 34%, var(--stroke-default));
+    background: color-mix(in srgb, var(--action-primary) 12%, var(--surface-card));
+    border-color: color-mix(in srgb, var(--action-primary) 32%, var(--stroke-default));
     color: var(--text-primary);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-inverse) 26%, transparent);
   }
 
   .settings-presets button.selected small {
@@ -640,6 +650,10 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
+    padding: 8px 10px;
+    background: color-mix(in srgb, var(--surface-card) 94%, var(--surface-app));
+    border: 1px solid color-mix(in srgb, var(--stroke-default) 92%, var(--surface-app));
+    border-radius: 8px;
   }
 
   .diagnostics-label {
@@ -653,6 +667,7 @@
     color: var(--text-primary);
     font-size: clamp(11px, calc(var(--app-font-scale) * 11px), 13px);
     line-height: 1.4;
+    overflow-wrap: anywhere;
   }
 
   .diagnostics-meta {

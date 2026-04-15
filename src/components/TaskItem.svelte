@@ -74,7 +74,14 @@
   class:done={task.isCompleted}
   class:pending
 >
-  <button class="checkbox" class:checked={task.isCompleted} onclick={handleToggle} disabled={pending}>
+  <button
+    class="checkbox"
+    class:checked={task.isCompleted}
+    type="button"
+    aria-label={task.isCompleted ? "Mark task incomplete" : "Mark task complete"}
+    onclick={handleToggle}
+    disabled={pending}
+  >
     {#if task.isCompleted}
       <svg viewBox="0 0 20 20" width="20" height="20">
         <circle cx="10" cy="10" r="8" fill="var(--status-success)" />
@@ -145,8 +152,14 @@
     margin: 2px;
     background: var(--surface-card);
     border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--stroke-subtle) 78%, transparent);
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--stroke-subtle) 62%, transparent);
     cursor: pointer;
-    transition: background 0.15s;
+    transition:
+      background-color 0.16s ease,
+      border-color 0.16s ease,
+      box-shadow 0.16s ease,
+      transform 0.16s ease;
     gap: 10px;
   }
 
@@ -156,10 +169,21 @@
 
   .task-row:hover {
     background: var(--surface-card-hover);
+    border-color: color-mix(in srgb, var(--stroke-default) 88%, var(--action-primary));
+    box-shadow: 0 6px 16px color-mix(in srgb, var(--text-primary) 9%, transparent);
+    transform: translateY(-1px);
+  }
+
+  .task-row:focus-within {
+    border-color: var(--action-primary);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--action-primary) 54%, transparent),
+      0 8px 20px color-mix(in srgb, var(--text-primary) 10%, transparent);
   }
 
   .task-row.done {
-    background: var(--surface-card-done);
+    background: color-mix(in srgb, var(--surface-card-done) 88%, var(--surface-shell));
+    border-color: color-mix(in srgb, var(--stroke-subtle) 86%, var(--surface-shell));
   }
 
   .checkbox {
@@ -193,16 +217,16 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 4px;
   }
 
   .parent-label {
     display: block;
     min-width: 0;
-    color: var(--text-secondary);
+    color: var(--text-tertiary);
     font-size: clamp(10px, calc(var(--app-font-scale) * 9px), 11px);
-    line-height: 1.05;
-    font-weight: 500;
+    line-height: 1.1;
+    font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -251,8 +275,8 @@
 
   .open-link:hover,
   .open-link:focus-visible {
-    background: var(--surface-card-hover);
-    border-color: var(--stroke-default);
+    background: color-mix(in srgb, var(--action-primary) 9%, var(--surface-card-hover));
+    border-color: color-mix(in srgb, var(--action-primary) 28%, var(--stroke-default));
     color: var(--text-primary);
     outline: none;
   }
@@ -270,7 +294,7 @@
   .meta-row {
     display: flex;
     align-items: center;
-    row-gap: 3px;
+    row-gap: 4px;
     column-gap: 6px;
     min-height: calc(var(--app-font-scale) * 10px);
     min-width: 0;
@@ -287,11 +311,11 @@
     min-height: calc(var(--app-font-scale) * 18px);
     padding: 2px 8px;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--status-info) 12%, var(--surface-shell));
-    border: 1px solid color-mix(in srgb, var(--status-info) 18%, var(--stroke-default));
-    color: color-mix(in srgb, var(--text-primary) 82%, var(--status-info));
+    background: color-mix(in srgb, var(--status-info) 14%, var(--surface-shell));
+    border: 1px solid color-mix(in srgb, var(--status-info) 22%, var(--stroke-default));
+    color: color-mix(in srgb, var(--text-primary) 78%, var(--status-info));
     font-size: clamp(10px, calc(var(--app-font-scale) * 10px), 12px);
-    line-height: 1;
+    line-height: 1.05;
     text-align: center;
     white-space: nowrap;
     overflow: hidden;
@@ -304,9 +328,9 @@
     order: -1;
     min-width: 0;
     color: var(--text-secondary);
-    font-weight: 500;
+    font-weight: 600;
     font-size: clamp(10px, calc(var(--app-font-scale) * 10px), 12px);
-    line-height: 1.25;
+    line-height: 1.22;
     white-space: normal;
     overflow-wrap: anywhere;
   }
@@ -317,7 +341,7 @@
     max-width: 12ch;
     padding: 2px 6px;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--text-secondary) 10%, var(--surface-card));
+    background: color-mix(in srgb, var(--text-secondary) 9%, var(--surface-shell));
     color: var(--text-secondary);
     font-size: clamp(10px, calc(var(--app-font-scale) * 9px), 11px);
     line-height: 1.15;
@@ -327,7 +351,7 @@
   }
 
   .tag-chip {
-    border: 1px solid color-mix(in srgb, var(--text-secondary) 12%, var(--stroke-default));
+    border: 1px solid color-mix(in srgb, var(--text-secondary) 16%, var(--stroke-default));
   }
 
   .tag-more {
@@ -342,12 +366,16 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-secondary) 8%, var(--surface-shell));
+    border: 1px solid color-mix(in srgb, var(--stroke-subtle) 82%, var(--text-secondary));
   }
 
   .meta-label {
     min-width: 0;
     color: var(--text-secondary);
-    font-weight: 500;
+    font-weight: 600;
     font-size: clamp(10px, calc(var(--app-font-scale) * 10px), 12px);
     line-height: 1.15;
     white-space: nowrap;
@@ -357,7 +385,7 @@
 
   .meta-marker {
     flex-shrink: 0;
-    width: 18px;
+    width: 16px;
     height: 6px;
     border-radius: 999px;
     background: color-mix(in srgb, var(--text-secondary) 20%, var(--surface-card));
@@ -393,9 +421,16 @@
   .task-row.done .parent-label,
   .task-row.done .tag-chip,
   .task-row.done .tag-more,
-  .task-row.done .meta-copy,
+  .task-row.done .meta-copy {
+    opacity: 0.94;
+  }
+
+  .task-row.done .title {
+    color: var(--text-secondary);
+  }
+
   .task-row.done .open-link {
-    opacity: 0.84;
+    color: var(--text-tertiary);
   }
 
   @media (max-width: 360px) {

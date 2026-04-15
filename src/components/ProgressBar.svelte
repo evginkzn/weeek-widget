@@ -29,28 +29,48 @@
 <style>
   .status {
     display: flex;
+    align-items: center;
     justify-content: space-between;
-    padding: 6px 12px 2px;
+    gap: 10px;
+    padding: 7px 12px 4px;
     font-size: calc(var(--app-font-scale) * 9px);
     color: var(--text-secondary);
+    line-height: 1.2;
+  }
+
+  .date {
+    color: var(--text-primary);
+    font-weight: 500;
+  }
+
+  .count {
+    padding: 2px 8px;
+    background: color-mix(in srgb, var(--surface-card) 92%, var(--surface-app));
+    border: 1px solid var(--stroke-default);
+    border-radius: 999px;
+    color: var(--text-secondary);
+    white-space: nowrap;
   }
 
   .track {
-    height: 4px;
-    background: var(--stroke-subtle);
-    margin: 2px 12px 6px;
-    border-radius: 2px;
+    height: 6px;
+    background: color-mix(in srgb, var(--surface-card) 90%, var(--surface-app));
+    margin: 0 12px 8px;
+    border: 1px solid var(--stroke-default);
+    border-radius: 999px;
     overflow: hidden;
+    box-shadow: inset 0 1px 1px color-mix(in srgb, var(--text-primary) 8%, transparent);
   }
 
   .bar {
     height: 100%;
-    background: var(--status-info);
-    border-radius: 2px;
-    transition: width 0.3s ease;
+    background: linear-gradient(90deg, var(--status-info), color-mix(in srgb, var(--status-info) 72%, var(--action-primary)));
+    border-radius: 999px;
+    transition: width 0.3s ease, background 0.25s ease;
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-inverse) 26%, transparent);
   }
 
   .bar.done {
-    background: var(--status-success);
+    background: linear-gradient(90deg, var(--status-success), color-mix(in srgb, var(--status-success) 72%, var(--action-primary)));
   }
 </style>

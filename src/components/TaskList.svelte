@@ -34,7 +34,7 @@
     </div>
   {:else}
     {#each tasks as task (task.id)}
-      <div animate:flip={{ duration: 180 }} in:fade={{ duration: 140 }} out:fade={{ duration: 140 }}>
+      <div class="task-wrapper" animate:flip={{ duration: 180 }} in:fade={{ duration: 140 }} out:fade={{ duration: 140 }}>
         <TaskItem
           {task}
           pending={pendingTaskIds.has(task.id)}
@@ -51,22 +51,42 @@
   .task-list {
     flex: 1;
     overflow-y: auto;
-    padding: 0 12px 8px;
+    padding: 0 12px 10px;
+  }
+
+  .task-wrapper {
+    margin-bottom: 6px;
   }
 
   .empty {
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 10px;
     text-align: center;
     color: var(--text-secondary);
     font-size: calc(var(--app-font-scale) * 12px);
-    padding: 30px 0;
+    line-height: 1.35;
+    padding: 26px 16px;
+    margin: 10px auto 0;
+    max-width: 260px;
+    border: 1px solid color-mix(in srgb, var(--stroke-subtle) 82%, transparent);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--surface-card) 84%, var(--surface-shell));
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--stroke-subtle) 58%, transparent);
   }
 
   .empty-icon {
     display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--action-primary) 10%, var(--surface-shell));
+    border: 1px solid color-mix(in srgb, var(--action-primary) 18%, var(--stroke-default));
+    color: var(--action-primary);
   }
 
   .empty-icon-spinning {
