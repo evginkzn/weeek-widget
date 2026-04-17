@@ -1,3 +1,9 @@
+export interface TaskTag {
+  id: number | null;
+  label: string;
+  color: string | null;
+}
+
 export interface Task {
   id: number;
   title: string;
@@ -7,7 +13,7 @@ export interface Task {
   parentId: number | null;
   projectName: string | null;
   parentTitle: string | null;
-  tags: string[];
+  tags: TaskTag[];
   priorityLabel: string | null;
 }
 

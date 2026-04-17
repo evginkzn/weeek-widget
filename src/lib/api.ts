@@ -1,4 +1,4 @@
-import type { Task } from "./types";
+import type { Task, TaskTag } from "./types";
 
 const API_BASE = "https://api.weeek.net/public/v1";
 
@@ -20,9 +20,15 @@ export type ProjectsLookupResult =
   | { ok: true; projects: Map<number, string> }
   | { ok: false; reason: TasksLoadFailureReason; status?: number; message: string };
 
+export type TagsLookupResult =
+  | { ok: true; tags: Map<number, TaskTag> }
+  | { ok: false; reason: TasksLoadFailureReason; status?: number; message: string };
+
 export type TaskTitleResult =
   | { ok: true; id: number; title: string }
   | { ok: false; reason: TasksLoadFailureReason; status?: number; message: string };
+
+const tagsCacheByToken = new Map<string, Map<number, TaskTag>>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object";
@@ -71,36 +77,126 @@ function readBoolean(source: Record<string, unknown>, paths: string[][]): boolea
   return null;
 }
 
-function normalizeTag(value: unknown): string | null {
+function readProjectIdFromLocations(source: Record<string, unknown>): number | null {
+  const locations = getPath(source, ["locations"]);
+  if (!Array.isArray(locations)) return null;
+
+  for (const item of locations) {
+    if (!isRecord(item)) continue;
+    const projectId = readNumber(item, [["projectId"], ["project_id"]]);
+    if (projectId != null) {
+      return projectId;
+    }
+  }
+
+  return null;
+}
+
+function normalizeTag(value: unknown, tagLookup?: Map<number, TaskTag>): TaskTag | null {
   if (typeof value === "string" && value.trim() !== "") {
-    return value.trim();
+    return {
+      id: null,
+      label: value.trim(),
+      color: null,
+    };
+  }
+
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return tagLookup?.get(value) ?? null;
   }
 
   if (!isRecord(value)) return null;
 
-  return readString(value, [
+  const directLabel = readString(value, [
     ["name"],
     ["title"],
     ["label"],
     ["text"],
   ]);
+  const directColor = readString(value, [
+    ["color"],
+    ["hex"],
+    ["background"],
+  ]);
+  const id = readNumber(value, [
+    ["id"],
+    ["tagId"],
+    ["tag_id"],
+  ]);
+
+  if (directLabel) {
+    return {
+      id,
+      label: directLabel,
+      color: directColor,
+    };
+  }
+
+  if (id == null) return null;
+  return tagLookup?.get(id) ?? null;
 }
 
-function readTags(source: Record<string, unknown>, paths: string[][]): string[] {
+function tagNeedsLookup(value: unknown): boolean {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return true;
+  }
+
+  if (!isRecord(value)) return false;
+
+  const directLabel = readString(value, [
+    ["name"],
+    ["title"],
+    ["label"],
+    ["text"],
+  ]);
+
+  if (directLabel) return false;
+
+  const id = readNumber(value, [
+    ["id"],
+    ["tagId"],
+    ["tag_id"],
+  ]);
+
+  return id != null;
+}
+
+function readTags(source: Record<string, unknown>, paths: string[][], tagLookup?: Map<number, TaskTag>): TaskTag[] {
   for (const path of paths) {
     const value = getPath(source, path);
     if (!Array.isArray(value)) continue;
 
     const tags = value
-      .map(normalizeTag)
-      .filter((tag): tag is string => Boolean(tag));
+      .map((item) => normalizeTag(item, tagLookup))
+      .filter((tag): tag is TaskTag => Boolean(tag));
 
     if (tags.length > 0) {
-      return [...new Set(tags)];
+      const uniqueTags = new Map<string, TaskTag>();
+      for (const tag of tags) {
+        const key = tag.id != null ? `id:${tag.id}` : `label:${tag.label}`;
+        if (!uniqueTags.has(key)) {
+          uniqueTags.set(key, tag);
+        }
+      }
+      return [...uniqueTags.values()];
     }
   }
 
   return [];
+}
+
+function taskNeedsTagLookup(source: unknown): boolean {
+  if (!isRecord(source)) return false;
+
+  for (const path of [["tags"], ["labels"], ["tag_list"]]) {
+    const value = getPath(source, path);
+    if (!Array.isArray(value)) continue;
+    if (value.some(tagNeedsLookup)) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 function normalizePriorityLabel(priority: number | null, source: Record<string, unknown>): string | null {
@@ -148,7 +244,7 @@ function buildApiFailure(status: number): { ok: false; reason: TasksLoadFailureR
   };
 }
 
-function parseTask(value: unknown): Task | null {
+function parseTask(value: unknown, tagLookup?: Map<number, TaskTag>): Task | null {
   if (!isRecord(value)) return null;
 
   const id = readNumber(value, [["id"], ["taskId"], ["task_id"]]);
@@ -168,7 +264,7 @@ function parseTask(value: unknown): Task | null {
   const projectId = readNumber(value, [
     ["projectId"],
     ["project_id"],
-  ]);
+  ]) ?? readProjectIdFromLocations(value);
   const parentId = readNumber(value, [
     ["parentId"],
     ["parent_id"],
@@ -187,6 +283,9 @@ function parseTask(value: unknown): Task | null {
       ["project", "name"],
       ["project", "title"],
       ["project", "label"],
+      ["locations", "0", "project", "name"],
+      ["locations", "0", "project", "title"],
+      ["locations", "0", "projectName"],
     ]),
     parentTitle: readString(value, [
       ["parentTitle"],
@@ -200,9 +299,68 @@ function parseTask(value: unknown): Task | null {
       ["tags"],
       ["labels"],
       ["tag_list"],
-    ]),
+    ], tagLookup),
     priorityLabel: normalizePriorityLabel(priority, value),
   };
+}
+
+function extractTagsArray(data: Record<string, unknown>): unknown[] | null {
+  const candidates: unknown[] = [
+    data.tags,
+    data.data,
+    data.items,
+    data.results,
+    getPath(data, ["data", "tags"]),
+    getPath(data, ["data", "items"]),
+    getPath(data, ["result", "tags"]),
+    getPath(data, ["result", "items"]),
+  ];
+
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate)) {
+      return candidate;
+    }
+  }
+
+  return null;
+}
+
+function parseTagLookup(data: Record<string, unknown>): Map<number, TaskTag> | null {
+  const items = extractTagsArray(data);
+  if (!items) return null;
+
+  const tags = new Map<number, TaskTag>();
+  for (const item of items) {
+    if (!isRecord(item)) continue;
+
+    const id = readNumber(item, [
+      ["id"],
+      ["tagId"],
+      ["tag_id"],
+    ]);
+    const title = readString(item, [
+      ["title"],
+      ["name"],
+      ["label"],
+      ["text"],
+    ]);
+
+    const color = readString(item, [
+      ["color"],
+      ["hex"],
+      ["background"],
+    ]);
+
+    if (id != null && title) {
+      tags.set(id, {
+        id,
+        label: title,
+        color,
+      });
+    }
+  }
+
+  return tags;
 }
 
 export function createApi(token: string) {
@@ -211,6 +369,68 @@ export function createApi(token: string) {
     "Content-Type": "application/json",
     Accept: "application/json",
   };
+  async function getTags(forceRefresh = false): Promise<TagsLookupResult> {
+    const cached = tagsCacheByToken.get(token);
+    if (!forceRefresh && cached) {
+      return { ok: true, tags: new Map(cached) };
+    }
+
+    try {
+      const resp = await fetch(`${API_BASE}/ws/tags?perPage=500`, {
+        headers,
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!resp.ok) return buildApiFailure(resp.status);
+
+      let data: unknown;
+      try {
+        data = await resp.json();
+      } catch {
+        return {
+          ok: false,
+          reason: "invalid-data",
+          message: "The Weeek API returned invalid JSON.",
+        };
+      }
+
+      if (!isRecord(data)) {
+        return {
+          ok: false,
+          reason: "invalid-data",
+          message: "The Weeek API returned an unexpected tags payload.",
+        };
+      }
+
+      if ("success" in data && data.success !== true) {
+        return {
+          ok: false,
+          reason: "unknown",
+          message: "The Weeek API returned an unsuccessful tags response.",
+        };
+      }
+
+      const tags = parseTagLookup(data);
+      if (tags == null) {
+        return {
+          ok: false,
+          reason: "invalid-data",
+          message: "The Weeek API returned tags in an unexpected format.",
+        };
+      }
+
+      tagsCacheByToken.set(token, tags);
+      return { ok: true, tags: new Map(tags) };
+    } catch (error) {
+      const isTimeout = error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError");
+      return {
+        ok: false,
+        reason: "network",
+        message: isTimeout
+          ? "The request to the Weeek API timed out."
+          : "The network request to the Weeek API failed.",
+      };
+    }
+  }
 
   async function getTodayTasks(): Promise<TasksLoadResult> {
     const today = new Date();
@@ -261,7 +481,15 @@ export function createApi(token: string) {
         };
       }
 
-      const tasks = payload.tasks.map(parseTask);
+      const requiresTagLookup = payload.tasks.some(taskNeedsTagLookup);
+    let tagLookup: Map<number, TaskTag> | undefined;
+
+      if (requiresTagLookup) {
+        const tagsResult = await getTags();
+        tagLookup = tagsResult.ok ? tagsResult.tags : undefined;
+      }
+
+      const tasks = payload.tasks.map((task) => parseTask(task, tagLookup));
       if (tasks.some((task) => task == null)) {
         return {
           ok: false,
@@ -488,5 +716,5 @@ export function createApi(token: string) {
     }
   }
 
-  return { getTodayTasks, completeTask, uncompleteTask, testConnection, getWorkspaceInfo, getProjects, getTaskTitle };
+  return { getTodayTasks, getTags, completeTask, uncompleteTask, testConnection, getWorkspaceInfo, getProjects, getTaskTitle };
 }

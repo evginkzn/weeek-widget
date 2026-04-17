@@ -438,7 +438,7 @@
     const staleBannerHeight = screenState.kind === "stale" ? STALE_BANNER_HEIGHT * fontScale : 0;
     const shouldIncludeSyncMeta = options?.includeSyncMeta ?? (lastSuccessfulSyncAt !== null);
     const syncMetaHeight = shouldIncludeSyncMeta ? 22 * fontScale : 0;
-    const taskHeight = 68 * fontScale;
+    const taskHeight = 84 * fontScale;
     return Math.max(180, Math.min(baseHeight + staleBannerHeight + syncMetaHeight + visibleTasks.length * taskHeight, 800));
   }
 
@@ -999,10 +999,16 @@
     flex-direction: column;
     height: 100%;
     position: relative;
-    background: var(--surface-app);
-    border: 1px solid color-mix(in srgb, var(--stroke-default) 88%, transparent);
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--surface-shell) 82%, var(--surface-app)) 0%,
+      var(--surface-shell) 100%
+    );
+    border: 1px solid color-mix(in srgb, var(--stroke-subtle) 58%, transparent);
     border-radius: 12px;
-    box-shadow: 0 8px 24px color-mix(in srgb, var(--text-primary) 10%, transparent);
+    box-shadow:
+      0 10px 26px color-mix(in srgb, var(--text-primary) 6%, transparent),
+      0 1px 0 color-mix(in srgb, var(--text-inverse) 4%, transparent) inset;
     overflow: hidden;
   }
 
@@ -1081,11 +1087,11 @@
   .context-menu {
     position: fixed;
     background: linear-gradient(180deg, color-mix(in srgb, var(--surface-floating) 96%, var(--surface-app)) 0%, var(--surface-floating) 100%);
-    border: 1px solid color-mix(in srgb, var(--stroke-default) 92%, var(--surface-app));
+    border: 1px solid color-mix(in srgb, var(--stroke-subtle) 72%, var(--surface-app));
     border-radius: 10px;
     padding: 4px 0;
     min-width: 160px;
-    box-shadow: 0 16px 34px rgba(15, 23, 42, 0.16);
+    box-shadow: 0 12px 28px color-mix(in srgb, var(--text-primary) 10%, transparent);
     z-index: 100;
   }
 
@@ -1136,8 +1142,12 @@
     height: 100vh;
     gap: 10px;
     padding: 20px;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--surface-card) 94%, var(--surface-app)) 0%, var(--surface-app) 100%);
-    border: 1px solid color-mix(in srgb, var(--stroke-default) 88%, transparent);
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--surface-shell) 78%, var(--surface-app)) 0%,
+      color-mix(in srgb, var(--surface-card) 90%, var(--surface-shell)) 100%
+    );
+    border: 1px solid color-mix(in srgb, var(--stroke-subtle) 58%, transparent);
     border-radius: 12px;
   }
 

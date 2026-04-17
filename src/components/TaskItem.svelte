@@ -22,8 +22,7 @@
 
   let projectLabel = $derived(task.projectName?.trim() || null);
   let parentLabel = $derived(task.parentTitle?.trim() || null);
-  let visibleTags = $derived(task.tags.slice(0, 2));
-  let hiddenTagsCount = $derived(Math.max(0, task.tags.length - visibleTags.length));
+  let visibleTags = $derived(task.tags);
   let projectLabelMode = $derived.by(() => {
     if (!projectLabel) return null;
     return projectLabel.length > 16 ? "label" : "chip";
@@ -32,9 +31,7 @@
   let taskMeta = $derived.by(() => {
     const parts: string[] = [];
 
-    if (task.isCompleted) {
-      parts.push("Completed");
-    } else if (task.priority != null) {
+    if (!task.isCompleted && task.priority != null) {
       const priority = priorityMeta[task.priority];
       if (priority?.label) {
         parts.push(task.priorityLabel ?? priority.label);
@@ -42,10 +39,6 @@
     }
 
     if (parts.length === 0) return null;
-
-    if (task.isCompleted) {
-      return { label: parts.join(" • "), tone: "done" as const };
-    }
 
     if (task.priority != null) {
       return {
@@ -66,6 +59,28 @@
     event.stopPropagation();
     if (!canOpen) return;
     await onOpenTask(task.id);
+  }
+
+  function hexToRgba(color: string, alpha: number): string {
+    const normalized = color.trim();
+    const hex = normalized.startsWith("#") ? normalized.slice(1) : normalized;
+    if (!/^[0-9a-fA-F]{6}$/.test(hex)) {
+      return normalized;
+    }
+
+    const r = Number.parseInt(hex.slice(0, 2), 16);
+    const g = Number.parseInt(hex.slice(2, 4), 16);
+    const b = Number.parseInt(hex.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
+  function getTagStyle(tag: Task["tags"][number]): string {
+    if (!tag.color) return "";
+
+    const background = hexToRgba(tag.color, 0.16);
+    const border = hexToRgba(tag.color, 0.32);
+    const text = hexToRgba(tag.color, 0.95);
+    return `background:${background};border-color:${border};color:${text};`;
   }
 </script>
 
@@ -116,7 +131,7 @@
       {/if}
     </div>
 
-    {#if projectLabel || visibleTags.length > 0 || hiddenTagsCount > 0 || taskMeta}
+    {#if projectLabel || visibleTags.length > 0 || taskMeta}
       <div class="meta-row">
         {#if projectLabel && projectLabelMode === "chip"}
           <span class="project-chip" title={projectLabel}>{projectLabel}</span>
@@ -124,11 +139,8 @@
           <span class="project-label" title={projectLabel}>{projectLabel}</span>
         {/if}
         {#each visibleTags as tag}
-          <span class="tag-chip" title={tag}>#{tag}</span>
+          <span class="tag-chip" title={tag.label} style={getTagStyle(tag)}>#{tag.label}</span>
         {/each}
-        {#if hiddenTagsCount > 0}
-          <span class="tag-more" title={`${hiddenTagsCount} more tag${hiddenTagsCount === 1 ? "" : "s"}`}>+{hiddenTagsCount}</span>
-        {/if}
         {#if taskMeta}
           <div class="meta-copy">
             <span
@@ -152,8 +164,8 @@
     margin: 2px;
     background: var(--surface-card);
     border-radius: 8px;
-    border: 1px solid color-mix(in srgb, var(--stroke-subtle) 78%, transparent);
-    box-shadow: 0 1px 0 color-mix(in srgb, var(--stroke-subtle) 62%, transparent);
+    border: 1px solid color-mix(in srgb, var(--stroke-subtle) 48%, transparent);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--text-primary) 4%, transparent);
     cursor: pointer;
     transition:
       background-color 0.16s ease,
@@ -169,21 +181,20 @@
 
   .task-row:hover {
     background: var(--surface-card-hover);
-    border-color: color-mix(in srgb, var(--stroke-default) 88%, var(--action-primary));
-    box-shadow: 0 6px 16px color-mix(in srgb, var(--text-primary) 9%, transparent);
-    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--stroke-default) 54%, transparent);
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--text-primary) 6%, transparent);
   }
 
   .task-row:focus-within {
-    border-color: var(--action-primary);
+    border-color: color-mix(in srgb, var(--action-primary) 44%, var(--stroke-default));
     box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--action-primary) 54%, transparent),
-      0 8px 20px color-mix(in srgb, var(--text-primary) 10%, transparent);
+      0 0 0 1px color-mix(in srgb, var(--action-primary) 28%, transparent),
+      0 2px 6px color-mix(in srgb, var(--text-primary) 7%, transparent);
   }
 
   .task-row.done {
     background: color-mix(in srgb, var(--surface-card-done) 88%, var(--surface-shell));
-    border-color: color-mix(in srgb, var(--stroke-subtle) 86%, var(--surface-shell));
+    border-color: color-mix(in srgb, var(--stroke-subtle) 52%, transparent);
   }
 
   .checkbox {
@@ -198,14 +209,14 @@
   }
 
   .checkbox:hover {
-    transform: scale(1.15);
+    transform: scale(1.06);
   }
 
   .checkbox:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 1px var(--action-primary);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--action-primary) 34%, transparent);
     border-radius: 999px;
-    transform: scale(1.08);
+    transform: scale(1.04);
   }
 
   .checkbox:disabled {
@@ -264,7 +275,7 @@
     background: transparent;
     color: var(--text-secondary);
     cursor: pointer;
-    opacity: 0.72;
+    opacity: 0.68;
     transition: color 0.15s, background 0.15s, opacity 0.15s, border-color 0.15s, box-shadow 0.15s;
   }
 
@@ -275,15 +286,15 @@
 
   .open-link:hover,
   .open-link:focus-visible {
-    background: color-mix(in srgb, var(--action-primary) 9%, var(--surface-card-hover));
-    border-color: color-mix(in srgb, var(--action-primary) 28%, var(--stroke-default));
+    background: color-mix(in srgb, var(--text-secondary) 8%, transparent);
+    border-color: color-mix(in srgb, var(--stroke-subtle) 32%, transparent);
     color: var(--text-primary);
     outline: none;
   }
 
   .open-link:focus-visible {
     opacity: 1;
-    box-shadow: 0 0 0 1px var(--action-primary);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--action-primary) 32%, transparent);
   }
 
   .strikethrough {
@@ -311,9 +322,9 @@
     min-height: calc(var(--app-font-scale) * 18px);
     padding: 2px 8px;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--status-info) 14%, var(--surface-shell));
-    border: 1px solid color-mix(in srgb, var(--status-info) 22%, var(--stroke-default));
-    color: color-mix(in srgb, var(--text-primary) 78%, var(--status-info));
+    background: color-mix(in srgb, var(--status-info) 10%, transparent);
+    border: 1px solid transparent;
+    color: color-mix(in srgb, var(--text-primary) 70%, var(--status-info));
     font-size: clamp(10px, calc(var(--app-font-scale) * 10px), 12px);
     line-height: 1.05;
     text-align: center;
@@ -335,13 +346,12 @@
     overflow-wrap: anywhere;
   }
 
-  .tag-chip,
-  .tag-more {
+  .tag-chip {
     flex: 0 1 12ch;
-    max-width: 12ch;
+    max-width: 14ch;
     padding: 2px 6px;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--text-secondary) 9%, var(--surface-shell));
+    background: color-mix(in srgb, var(--text-secondary) 7%, transparent);
     color: var(--text-secondary);
     font-size: clamp(10px, calc(var(--app-font-scale) * 9px), 11px);
     line-height: 1.15;
@@ -351,13 +361,7 @@
   }
 
   .tag-chip {
-    border: 1px solid color-mix(in srgb, var(--text-secondary) 16%, var(--stroke-default));
-  }
-
-  .tag-more {
-    flex: 0 0 auto;
-    max-width: none;
-    color: var(--text-primary);
+    border: 1px solid color-mix(in srgb, var(--stroke-subtle) 32%, transparent);
   }
 
   .meta-copy {
@@ -368,8 +372,8 @@
     gap: 6px;
     padding: 2px 8px;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--text-secondary) 8%, var(--surface-shell));
-    border: 1px solid color-mix(in srgb, var(--stroke-subtle) 82%, var(--text-secondary));
+    background: color-mix(in srgb, var(--text-secondary) 6%, transparent);
+    border: 1px solid transparent;
   }
 
   .meta-label {
@@ -420,7 +424,6 @@
   .task-row.done .project-chip,
   .task-row.done .parent-label,
   .task-row.done .tag-chip,
-  .task-row.done .tag-more,
   .task-row.done .meta-copy {
     opacity: 0.94;
   }
